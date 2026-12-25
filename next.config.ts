@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  agentRules: false,
   cacheLife: {
     // Public pages. App edits expire them at once by tag; the limits here cover
     // changes made straight through the database API.
