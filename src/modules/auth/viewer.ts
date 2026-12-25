@@ -1,4 +1,5 @@
 import "server-only";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -15,6 +16,7 @@ export type Viewer = {
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   const store = await cookies();
   if (!store.getAll().some((c) => isSessionCookie(c.name))) return null;
+  await io(); // Checking the token reads the clock, so this never belongs in a prerender.
   const db = await memberDb();
   const { data: auth } = await db.auth.getClaims();
   if (!auth?.claims) return null;

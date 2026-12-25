@@ -158,8 +158,13 @@ export async function finishUpload(id: string, path: string, name: string): Prom
 
 export async function removeAttachment(id: string, attachment: string) {
   const { db } = await actor();
-  const { data } = await db.from("attachments").delete().eq("id", attachment).select("storage_path");
-  if (data?.length) await db.storage.from("attachments").remove(data.map((f) => f.storage_path));
+  const { data: file } = await db.from("attachments").select("storage_path").eq("id", attachment).maybeSingle();
+  if (file) {
+    // The object first: storage only finds it while the row that grants access exists.
+    const { error } = await db.storage.from("attachments").remove([file.storage_path]);
+    if (error) throw new Error(error.message);
+    await db.from("attachments").delete().eq("id", attachment);
+  }
   updateTag(`work:${id}`);
   refresh();
 }
