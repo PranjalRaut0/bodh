@@ -9,7 +9,7 @@ const person = "handle, name";
 
 /** Everything one contribution or project page shows, in one request, as `db` may see it. */
 async function load(db: Db, id: string) {
-  const { data: c } = await db.from("contributions").select(`
+  const { data: c, error } = await db.from("contributions").select(`
     id, type, creator_id, title, body, question, details, refs, fields, tags, seeking, status, visibility,
     published_at, hidden_at, created_at, updated_at,
     creator:profiles!contributions_creator_id_fkey(${person}, affiliations(organisation)),
@@ -18,7 +18,7 @@ async function load(db: Db, id: string) {
     versions:contribution_versions(version, created_at, author:profiles(${person})),
     activity(id, kind, data, created_at, actor:profiles(${person})),
     attachments(id, filename, size, storage_path),
-    comments(id, parent_id, author_id, body, created_at, deleted_at, hidden_at, author:profiles(${person})),
+    comments(id, parent_id, author_id, body, created_at, deleted_at, hidden_at, author:profiles!comments_author_id_fkey(${person})),
     reactions(comment_id, kind),
     project:projects!projects_contribution_id_fkey(objective, origin:contributions!projects_origin_contribution_id_fkey(id, title, type)),
     grown:projects!projects_origin_contribution_id_fkey(contribution:contributions!projects_contribution_id_fkey(id, title, type))
@@ -31,6 +31,8 @@ async function load(db: Db, id: string) {
     .order("created_at", { referencedTable: "contribution_members" })
     .order("created_at", { referencedTable: "project_members" })
     .maybeSingle();
+  // A failed query must not look like missing work, least of all to the cache.
+  if (error) throw new Error(error.message);
   if (!c) return null;
 
   // Only totals leave the server; who reacted is not shown.
