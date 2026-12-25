@@ -7,23 +7,48 @@ import { roles, type Role } from "@/config/site";
 import { formatTime, href, plural } from "@/lib/format";
 import { memberDb } from "@/lib/supabase/server";
 import { requireViewer } from "@/modules/auth/viewer";
+import { rows } from "@/modules/discovery/queries";
 import { markAllRead } from "@/modules/notifications/actions";
+import { NotificationLink } from "@/modules/notifications/notification-link";
+import { Invitations } from "@/modules/projects/invitations";
 
 export const metadata: Metadata = { title: "Notifications" };
 const tabs = { all: "All", invitations: "Invitations", mentions: "Mentions" };
 
-export default function Notifications({ params }: PageProps<"/notifications/[[...tab]]">) {
+type Props = PageProps<"/notifications/[[...tab]]">;
+
+export default function Notifications(props: Props) {
   return (
     <main id="main" className="wrap max-w-3xl! py-8 md:py-12">
-      <PageTitle aside={<form action={markAllRead}><button className="btn btn-quiet btn-small">Mark all as read</button></form>}>Notifications</PageTitle>
-      <Suspense fallback={<LeafSkeleton />}><List params={params} /></Suspense>
+      <PageTitle aside={<Suspense fallback={null}><MarkAll /></Suspense>}>Notifications</PageTitle>
+      <Suspense fallback={<LeafSkeleton />}><Tab {...props} /></Suspense>
     </main>
+  );
+}
+
+async function MarkAll() {
+  return (await requireViewer()).unread
+    ? <form action={markAllRead}><button className="btn btn-quiet btn-small">Mark all as read</button></form> : null;
+}
+
+/** The tabs show at once; what is under them streams in. */
+async function Tab({ params, searchParams }: Props) {
+  const { tab: [tab = "all"] = [] } = await params;
+  if (!Object.hasOwn(tabs, tab)) notFound();
+  return (
+    <>
+      <Tabs label="Notifications" base="/notifications" tabs={tabs} current={tab} />
+      {tab === "mentions" ? null : (
+        <div className="mt-6 empty:hidden"><Suspense fallback={null}><Invitations /></Suspense></div>
+      )}
+      <Suspense fallback={<LeafSkeleton />}><List tab={tab} searchParams={searchParams} /></Suspense>
+    </>
   );
 }
 
 type Row = { kind: string; data: unknown; actor_name: string; title: string; type: "idea" | "proposal" | "resource" | "project" | null; contribution_id: string; comment_id: string };
 
-function describe(n: Row): { text: string; to: string } {
+function describe(n: Row): { text: string; to: string; next?: string } {
   const who = n.actor_name ?? "Someone";
   const data = n.data as Record<string, string> & { items?: string[] };
   const page = n.type ? href({ id: n.contribution_id, type: n.type }) : "/explore";
@@ -33,10 +58,10 @@ function describe(n: Row): { text: string; to: string } {
     case "comment": return { text: `${who} commented on ${n.title}`, to: remark };
     case "reply": return { text: `${who} replied to you in ${n.title}`, to: remark };
     case "mention": return { text: `${who} mentioned you in ${n.title}`, to: remark };
-    case "invitation": return { text: `${who} invited you to ${project ? "join" : "work on"} ${n.title}`, to: "/projects" };
+    case "invitation": return { text: `${who} invited you to ${project ? "join" : "work on"} ${n.title}`, to: "/notifications/invitations", next: "Accept or decline" };
     case "invitation_accepted": return { text: `${who} accepted your invitation to ${n.title}`, to: page };
     case "invitation_declined": return { text: `${who} declined your invitation to ${n.title}`, to: page };
-    case "join_request": return { text: `${who} asked to join ${n.title}`, to: `${page}#requests` };
+    case "join_request": return { text: `${who} asked to join ${n.title}`, to: `${page}#requests`, next: "Approve or decline" };
     case "request_accepted": return { text: `Your request to join ${n.title} was accepted`, to: page };
     case "request_declined": return { text: `Your request to join ${n.title} was declined`, to: page };
     case "role": return { text: `You are now ${roles[data.role as Role]?.toLowerCase()} on ${n.title}`, to: page };
@@ -49,32 +74,40 @@ function describe(n: Row): { text: string; to: string } {
   }
 }
 
-async function List({ params }: Pick<PageProps<"/notifications/[[...tab]]">, "params">) {
-  const { tab: [tab = "all"] = [] } = await params;
-  if (!Object.hasOwn(tabs, tab)) notFound();
+const empty = {
+  all: "Nothing yet. Comments, invitations and followed topics appear here.",
+  invitations: "No invitations or join requests.",
+  mentions: "Nobody has mentioned you yet.",
+};
+
+async function List({ tab, searchParams }: { tab: string; searchParams: Props["searchParams"] }) {
   await requireViewer();
-  const { data } = await (await memberDb()).rpc("my_notifications", { p_filter: tab });
+  const older = (await searchParams).older === "1";
+  const data = rows(await (await memberDb()).rpc("my_notifications", { p_filter: tab, p_limit: older ? 100 : 50 }));
+  if (!data.length) return <div className="mt-6"><Empty>{empty[tab as keyof typeof empty]}</Empty></div>;
   return (
     <>
-      <Tabs label="Notifications" base="/notifications" tabs={tabs} current={tab} />
-      {data?.length ? (
-        <ul>
-          {data.map((n) => {
-            const { text, to } = describe(n);
-            return (
-              <li key={n.id} className="border-b">
-                <Link href={to} className="flex gap-3 py-4 no-underline hover:bg-paper">
-                  <span className={`mt-2 size-2 shrink-0 rounded-full ${n.read_at ? "" : "bg-maroon"}`} />
-                  <span className="min-w-0">
-                    <span className={`[overflow-wrap:anywhere] ${n.read_at ? "" : "font-semibold"}`}>{text}{n.read_at ? null : <span className="sr-only"> (unread)</span>}</span>
-                    <span className="hint block">{formatTime(n.created_at)}</span>
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      ) : <div className="mt-6"><Empty>{tab === "mentions" ? "Nobody has mentioned you yet." : tab === "invitations" ? "No invitations or join requests." : "Nothing yet. Comments, invitations and followed topics appear here."}</Empty></div>}
+      <ul className="mt-2">
+        {data.map((n) => {
+          const { text, to, next } = describe(n);
+          const unread = !n.read_at;
+          return (
+            <li key={n.id} className="border-b">
+              <NotificationLink notification={n.id} unread={unread} href={to} prefetch={false} className="flex gap-3 py-4 no-underline hover:bg-paper">
+                <span aria-hidden="true" className={`mt-2 size-2 shrink-0 rounded-full ${unread ? "bg-maroon" : ""}`} />
+                <span className="min-w-0">
+                  <span className={`[overflow-wrap:anywhere] ${unread ? "font-semibold" : ""}`}>{text}{unread ? <span className="sr-only"> (unread)</span> : null}</span>
+                  {unread && next ? <span className="block text-olive">{next}</span> : null}
+                  <span className="hint block">{formatTime(n.created_at)}</span>
+                </span>
+              </NotificationLink>
+            </li>
+          );
+        })}
+      </ul>
+      {!older && data.length === 50 ? (
+        <p className="mt-5"><Link className="btn btn-small" href="?older=1" scroll={false}>Show older</Link></p>
+      ) : null}
     </>
   );
 }

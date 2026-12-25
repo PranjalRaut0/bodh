@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { Empty, Leaf, LeafList, LeafSkeleton, Seal, Section, Tabs } from "@/components/ui/pieces";
+import { Empty, Leaf, LeafList, LeafSkeleton, Seal, Section, Tabs, VisibilityMark } from "@/components/ui/pieces";
 import { Toggle } from "@/components/ui/toggle";
 import { accountTypes, profileLinks, roles } from "@/config/site";
+import { must } from "@/lib/supabase/must";
 import { memberDb } from "@/lib/supabase/server";
 import { getViewer } from "@/modules/auth/viewer";
 import { setFollow } from "@/modules/discovery/actions";
@@ -45,7 +46,10 @@ async function Member({ params }: Props) {
         </div>
         <Suspense fallback={null}><Actions id={profile.id} /></Suspense>
       </header>
-      <Tabs label="Profile" base={`/members/${handle}`} tabs={tabs} current={tab} />
+      {/* Six tabs wrap on a phone, so the open one is never scrolled out of sight. */}
+      <div className="[&_.tabs]:flex-wrap [&_.tabs]:gap-y-0">
+        <Tabs label="Profile" base={`/members/${handle}`} tabs={tabs} current={tab} />
+      </div>
       <div className="mt-7">
         <Suspense fallback={<Panel tab={tab} member={shown} />}><OwnPanel tab={tab} member={shown} /></Suspense>
       </div>
@@ -57,7 +61,7 @@ async function Actions({ id }: { id: string }) {
   const viewer = await getViewer();
   if (!viewer) return null;
   if (viewer.id === id) return <Link href="/settings" className="btn">Edit profile</Link>;
-  const { data } = await (await memberDb()).from("follows").select("value").eq("kind", "member").eq("value", id).maybeSingle();
+  const data = must(await (await memberDb()).from("follows").select("value").eq("kind", "member").eq("value", id).maybeSingle());
   return <Toggle action={setFollow.bind(null, "member", id)} pressed={Boolean(data)} on="Following" off="Follow" className="btn" />;
 }
 
@@ -68,32 +72,43 @@ async function OwnPanel({ tab, member }: { tab: string; member: MemberPage }) {
   return <Panel tab={tab} member={own ?? member} own={Boolean(own)} />;
 }
 
-const Items = ({ items, empty }: { items: MemberPage["work"]; empty: ReactNode }) =>
-  items.length ? <LeafList>{items.map((c) => <Leaf key={c.id} item={c} />)}</LeafList> : <Empty>{empty}</Empty>;
+type Item = MemberPage["work"][number];
+
+/** Only the owner is shown anything that is not public here, so say which items others cannot see. */
+const Reach = ({ item, own }: { item: Item; own: boolean }) =>
+  own && item.visibility !== "public" ? <p className="mt-1.5"><VisibilityMark value={item.visibility} /></p> : null;
+
+const Items = ({ items, empty, own }: { items: Item[]; empty: ReactNode; own: boolean }) =>
+  items.length
+    ? <LeafList>{items.map((c) => <Leaf key={c.id} item={c}><Reach item={c} own={own} /></Leaf>)}</LeafList>
+    : <Empty>{empty}</Empty>;
 
 function Panel({ tab, member, own = false }: { tab: string; member: MemberPage; own?: boolean }) {
   const { profile, work, collaborations, credited, affiliations } = member;
   const ideas = work.filter((c) => c.type === "idea");
   switch (tab) {
-    case "ideas": return <Items items={ideas} empty="No shared ideas yet." />;
-    case "research": return <Items items={work.filter((c) => c.type !== "idea")} empty="No shared proposals or resources yet." />;
+    case "ideas": return <Items items={ideas} own={own} empty="No shared ideas yet." />;
+    case "research": return <Items items={work.filter((c) => c.type !== "idea")} own={own} empty="No shared proposals or resources yet." />;
     case "contributions":
       return credited.length ? (
         <LeafList>{credited.map((c) => (
-          <Leaf key={c.id} item={c}><p className="mt-1.5">{[c.is_author ? "Author" : null, c.credit].filter(Boolean).join(": ")}</p></Leaf>
+          <Leaf key={c.id} item={c}>
+            <p className="mt-1.5 [overflow-wrap:anywhere]">{[c.is_author ? "Author" : null, c.credit].filter(Boolean).join(": ")}</p>
+            <Reach item={c} own={own} />
+          </Leaf>
         ))}</LeafList>
       ) : <Empty>No recorded authorship or credit yet. Project leads add these to the contribution record.</Empty>;
     case "collaborations":
       return collaborations.length ? (
         <LeafList>{collaborations.map((c) => (
-          <Leaf key={c.id} item={c}>{c.role ? <p className="mt-1.5">{roles[c.role]}</p> : null}</Leaf>
+          <Leaf key={c.id} item={c}>{c.role ? <p className="mt-1.5">{roles[c.role]}</p> : null}<Reach item={c} own={own} /></Leaf>
         ))}</LeafList>
       ) : <Empty>No shared collaborations yet.</Empty>;
     case "affiliations":
       return affiliations.length ? (
         <ul className="border-t">{affiliations.map((a) => (
           <li key={a.id} className="border-b py-3">
-            <span className="font-[550]">{a.organisation}</span>{a.role ? `, ${a.role}` : ""} <span className="hint">Unverified</span>
+            <span className="font-[550] [overflow-wrap:anywhere]">{a.organisation}</span>{a.role ? `, ${a.role}` : ""} <span className="hint">Unverified</span>
           </li>
         ))}</ul>
       ) : <Empty>No affiliations shown.</Empty>;
@@ -101,21 +116,21 @@ function Panel({ tab, member, own = false }: { tab: string; member: MemberPage; 
   const links = Object.entries(profile.links ?? {});
   const chips = [...(profile.interests ?? []), ...(profile.skills ?? [])];
   return (
-    <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_17rem]">
-      <div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-10 md:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="min-w-0">
         <Section title="About">
           {profile.bio ? <p className="prose-body">{profile.bio}</p>
             : <Empty action={own ? <Link href="/settings" className="btn btn-small">Write a short introduction</Link> : null}>
                 {own ? "Tell people what you are curious about. No publications needed." : `${profile.name} has not written an introduction yet.`}
               </Empty>}
         </Section>
-        {profile.current_work ? <Section title="Current work"><p>{profile.current_work}</p></Section> : null}
-        <Section title="Ideas and questions"><Items items={ideas.slice(0, 5)} empty="Nothing shared yet." /></Section>
+        {profile.current_work ? <Section title="Current work"><p className="[overflow-wrap:anywhere]">{profile.current_work}</p></Section> : null}
+        <Section title="Ideas and questions"><Items items={ideas.slice(0, 5)} own={own} empty="Nothing shared yet." /></Section>
       </div>
       <aside>
         {chips.length ? (
           <Section title="Interests and skills">
-            <ul className="flex flex-wrap gap-2">{chips.map((c) => <li key={c} className="mark text-olive">{c}</li>)}</ul>
+            <ul className="flex flex-wrap gap-2">{[...new Set(chips)].map((c) => <li key={c} className="mark text-olive [overflow-wrap:anywhere]">{c}</li>)}</ul>
           </Section>
         ) : null}
         {links.length ? (

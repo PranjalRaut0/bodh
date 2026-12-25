@@ -9,7 +9,7 @@ import { plural } from "@/lib/format";
 import { memberDb } from "@/lib/supabase/server";
 import { getViewer } from "@/modules/auth/viewer";
 import { setFollow } from "@/modules/discovery/actions";
-import { pageSize, parseSearch, periods, search, toQuery, type Search } from "@/modules/discovery/queries";
+import { pageSize, parseSearch, periods, rows, search, toQuery, type Search } from "@/modules/discovery/queries";
 
 export const metadata: Metadata = { title: "Explore", description: "Search public ideas, proposals, resources, projects and people on Bodh." };
 
@@ -27,7 +27,9 @@ export default function Explore({ searchParams }: PageProps<"/explore">) {
 }
 
 function View({ s, loading = false }: { s: Search; loading?: boolean }) {
-  const active = [s.field, s.institution, s.status, s.since, s.tag].filter(Boolean).length;
+  // People can only be narrowed by institution; the other filters describe work.
+  const everyone = s.type === "people";
+  const active = (everyone ? [s.institution] : [s.field, s.institution, s.status, s.since, s.tag, s.seeking]).filter(Boolean).length;
   const select = (name: "field" | "status" | "since", label: string, options: [string, string][]) => (
     <label><span className="label">{label}</span>
       <select className="input" name={name} defaultValue={s[name]}>
@@ -44,7 +46,7 @@ function View({ s, loading = false }: { s: Search; loading?: boolean }) {
           placeholder="Search research, ideas, people, projects" />
         <button className="btn btn-solid">Search</button>
       </div>
-      <nav aria-label="Type" className="tabs mt-4">
+      <nav aria-label="Type" className="tabs mt-4 flex-wrap gap-y-0!">
         {Object.entries(kinds).map(([key, label]) => (
           <Link key={key} href={toQuery(s, { type: key })} aria-current={s.type === key ? "page" : undefined}>{label}</Link>
         ))}
@@ -53,11 +55,24 @@ function View({ s, loading = false }: { s: Search; loading?: boolean }) {
         <details className="filters">
           <summary className="btn btn-quiet">Filters{active ? ` (${active})` : ""}</summary>
           <div className="mt-4 grid gap-4 md:mt-0">
-            {select("field", "Field", fields.map((f) => [f, f]))}
+            {everyone ? null : select("field", "Field", fields.map((f) => [f, f]))}
             <label><span className="label">Institution</span><input className="input" name="institution" defaultValue={s.institution} placeholder="As members wrote it" /></label>
-            {select("status", "Status", Object.entries(statuses))}
-            {select("since", "Published", Object.entries(periods).map(([k, [label]]) => [k, label]))}
-            <label><span className="label">Tag</span><input className="input" name="tag" defaultValue={s.tag} /></label>
+            {everyone ? null : (
+              <>
+                {select("status", "Status", Object.entries(statuses))}
+                {select("since", "Published", Object.entries(periods).map(([k, [label]]) => [k, label]))}
+                <label><span className="label">Tag</span><input className="input" name="tag" defaultValue={s.tag} /></label>
+                <label className="chip justify-self-start"><input type="checkbox" name="seeking" value="1" defaultChecked={s.seeking === "1"} />Looking for people</label>
+                {s.q ? (
+                  <label><span className="label">Sort by</span>
+                    <select className="input" name="sort" defaultValue={s.sort}>
+                      <option value="">Best match</option>
+                      <option value="new">Newest</option>
+                    </select>
+                  </label>
+                ) : null}
+              </>
+            )}
             <div className="flex gap-2"><button className="btn">Apply</button>{active ? <Link className="btn btn-quiet" href={toQuery({ ...parseSearch({}), q: s.q, type: s.type })}>Clear</Link> : null}</div>
           </div>
         </details>
@@ -74,23 +89,32 @@ function View({ s, loading = false }: { s: Search; loading?: boolean }) {
   );
 }
 
+/** Follow buttons for the topic being filtered by. */
 async function FollowTopic({ s }: { s: Search }) {
-  const [kind, value] = s.field ? (["field", s.field] as const) : s.tag ? (["tag", s.tag] as const) : [];
-  if (!kind || !(await getViewer())) return null;
-  const { data } = await (await memberDb()).from("follows").select("value").eq("kind", kind).eq("value", value).maybeSingle();
-  return <div className="mb-4"><Toggle action={setFollow.bind(null, kind, value)} pressed={Boolean(data)} on={`Following ${value}`} off={`Follow ${value}`} /></div>;
+  const topics = ([["field", s.field], ["tag", s.tag]] as const).filter(([, value]) => value);
+  if (!topics.length || s.type === "people" || !(await getViewer())) return null;
+  const data = rows(await (await memberDb()).from("follows").select("kind, value").in("value", topics.map(([, value]) => value)));
+  return (
+    <div className="mb-4 flex flex-wrap gap-2">
+      {topics.map(([kind, value]) => (
+        <Toggle key={kind} action={setFollow.bind(null, kind, value)} pressed={data.some((f) => f.kind === kind && f.value === value)}
+          on={`Following ${value}`} off={`Follow ${value}`} />
+      ))}
+    </div>
+  );
 }
 
 async function Results({ s }: { s: Search }) {
   const { work, people } = await search(s);
   const total = Number((s.type === "people" ? people : work)[0]?.total ?? 0);
+  const morePeople = !s.type ? Number(people[0]?.total ?? 0) : 0;
   if (!work.length && !people.length) {
     return <Empty action={<Link className="btn" href="/explore">Show everything</Link>}>Nothing matches. Try fewer words, or remove a filter.</Empty>;
   }
   return (
     <>
       {people.length ? (
-        <ul className={`border-t ${work.length ? "mb-8" : ""}`} aria-label="People">
+        <ul className={`border-t ${work.length && morePeople <= people.length ? "mb-8" : ""}`} aria-label="People">
           {people.map((p) => (
             <li key={p.handle} className="flex items-center gap-4 border-b py-3.5">
               <Seal name={p.name} />
@@ -102,11 +126,21 @@ async function Results({ s }: { s: Search }) {
           ))}
         </ul>
       ) : null}
+      {morePeople > people.length ? (
+        <p className="mt-3 mb-8"><Link className="link" href={toQuery(s, { type: "people" })}>All {morePeople} people</Link></p>
+      ) : null}
       {work.length ? (
         <LeafList>
           {work.map((c) => (
             <Leaf key={c.id} item={{ ...c, author: { name: c.author_name, handle: c.author_handle }, comments: Number(c.comment_count) }}>
-              {c.visibility === "collaborators" ? <p className="mt-1.5"><span className="mark text-brown">Collaborators</span></p> : null}
+              {c.visibility === "collaborators" || c.tags.length ? (
+                <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {c.visibility === "collaborators" ? <span className="mark text-brown">Collaborators</span> : null}
+                  {c.tags.map((tag) => (
+                    <Link key={tag} className="link-quiet text-[0.9375rem] [overflow-wrap:anywhere]" href={toQuery(s, { tag })} aria-label={`Filter by tag ${tag}`}>#{tag}</Link>
+                  ))}
+                </p>
+              ) : null}
             </Leaf>
           ))}
         </LeafList>

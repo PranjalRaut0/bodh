@@ -69,10 +69,10 @@ async function Form() {
         <ul className="border-t">
           {affiliations.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-4 border-b py-3">
-              <span>{a.organisation}{a.role ? `, ${a.role}` : ""}</span>
-              <form action={removeAffiliation.bind(null, a.id, profile.handle)}>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{a.organisation}{a.role ? `, ${a.role}` : ""}</span>
+              <ActionForm action={removeAffiliation.bind(null, a.id, profile.handle)} className="flex flex-wrap items-center justify-end gap-3">
                 <button className="btn btn-quiet btn-small" aria-label={`Remove ${a.organisation}`}>Remove</button>
-              </form>
+              </ActionForm>
             </li>
           ))}
         </ul>

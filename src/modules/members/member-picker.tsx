@@ -9,7 +9,8 @@ const invitable = Object.entries(roles).filter(([key]) => key !== "lead");
 /** Finds members by name or handle and carries the chosen ones as hidden "handle:role" fields. */
 export function MemberPicker({ withRoles = false, label = "Invite collaborators" }: { withRoles?: boolean; label?: string }) {
   const id = useId();
-  const [found, setFound] = useState<Person[]>([]);
+  // null until a search has answered, so "no match" is never shown while still looking.
+  const [found, setFound] = useState<Person[] | null>(null);
   const [chosen, setChosen] = useState<(Person & { role: string })[]>([]);
   const [query, setQuery] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -18,17 +19,19 @@ export function MemberPicker({ withRoles = false, label = "Invite collaborators"
   const search = (value: string) => {
     setQuery(value);
     clearTimeout(timer.current);
-    if (value.trim().length < 2) return setFound([]);
+    const turn = ++latest.current; // Anything still in flight is now out of date.
+    if (value.trim().length < 2) return setFound(null);
     timer.current = setTimeout(async () => {
-      const turn = ++latest.current;
       const response = await fetch(`/api/members?q=${encodeURIComponent(value)}`).catch(() => null);
       if (response?.ok && turn === latest.current) setFound(await response.json());
     }, 180);
   };
   const add = (person: Person) => {
     if (!chosen.some((c) => c.handle === person.handle)) setChosen([...chosen, { ...person, role: "contributor" }]);
+    clearTimeout(timer.current);
+    latest.current++;
     setQuery("");
-    setFound([]);
+    setFound(null);
   };
 
   return (
@@ -38,9 +41,10 @@ export function MemberPicker({ withRoles = false, label = "Invite collaborators"
         autoComplete="off" onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           e.preventDefault();
-          if (found[0]) add(found[0]);
+          if (found?.[0]) add(found[0]);
         }} />
-      {found.length ? (
+      {found?.length === 0 ? <p role="status" className="hint mt-1">No member matches that.</p> : null}
+      {found?.length ? (
         <ul className="border border-t-0 bg-paper">
           {found.map((p) => (
             <li key={p.handle}>

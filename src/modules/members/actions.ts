@@ -16,6 +16,10 @@ export async function saveProfile(_: ActionState, data: FormData): Promise<Actio
     if (!url) return { error: `The ${label} link does not look like a web address.` };
     links[key] = url;
   }
+  const name = text(data, "name");
+  if (!name || name.length > 80) return { error: "Enter your name, up to 80 characters." };
+  const [interests, skills] = [commas(data, "interests"), commas(data, "skills")];
+  if (interests.length > 20 || skills.length > 20) return { error: "List up to 20 interests and 20 skills." };
   const type = text(data, "account_type");
   if (!Object.hasOwn(accountTypes, type)) return { error: "Choose an account type." };
   const handle = text(data, "handle").toLowerCase();
@@ -25,9 +29,9 @@ export async function saveProfile(_: ActionState, data: FormData): Promise<Actio
   const shown = all(data, "show");
   const { data: before } = await db.from("profiles").select("handle").eq("id", id).single();
   const { error } = await db.from("profiles").update({
-    name: text(data, "name"), handle, account_type: type as keyof typeof accountTypes,
+    name, handle, account_type: type as keyof typeof accountTypes,
     current_work: text(data, "current_work"), bio: text(data, "bio"),
-    interests: commas(data, "interests"), skills: commas(data, "skills"), links,
+    interests, skills, links,
     hidden_fields: Object.keys(personalFields).filter((f) => !shown.includes(f)),
   }).eq("id", id);
   if (error) return { error: error.code === "23505" ? "That handle is taken." : friendly(error) };
@@ -48,9 +52,11 @@ export async function addAffiliation(_: ActionState, data: FormData): Promise<Ac
   return { ok: true };
 }
 
-export async function removeAffiliation(affiliation: string, handle: string) {
+export async function removeAffiliation(affiliation: string, handle: string): Promise<ActionState> {
   const { db } = await actor();
-  await db.from("affiliations").delete().eq("id", affiliation);
+  const { error } = await db.from("affiliations").delete().eq("id", affiliation);
+  if (error) return { error: friendly(error) };
   updateTag(`member:${handle}`);
   refresh();
+  return { ok: true };
 }

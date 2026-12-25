@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { fields, isType, statuses, type Status } from "@/config/site";
+import { must } from "@/lib/supabase/must";
 import { memberDb, publicDb, type Db } from "@/lib/supabase/server";
 import { getViewer } from "@/modules/auth/viewer";
 
@@ -8,7 +9,10 @@ export const pageSize = 20;
 export const periods = { week: ["Past week", 7], month: ["Past month", 30], year: ["Past year", 365] } as const;
 
 type Raw = Record<string, string | string[] | undefined>;
-export type Search = { q: string; type: string; field: string; institution: string; status: string; since: string; tag: string; page: number };
+export type Search = {
+  q: string; type: string; field: string; institution: string; status: string; since: string; tag: string;
+  seeking: string; sort: string; page: number;
+};
 
 /** Reads filters from the address, dropping anything unknown. */
 export function parseSearch(raw: Raw): Search {
@@ -19,6 +23,7 @@ export function parseSearch(raw: Raw): Search {
     q: one("q", 200), type: type === "people" || isType(type) ? type : "",
     field: known(one("field"), fields), institution: one("institution"), status: known(one("status"), Object.keys(statuses)),
     since: known(one("since"), Object.keys(periods)), tag: one("tag", 60).replace(/^#/, "").toLowerCase(),
+    seeking: known(one("seeking"), ["1"]), sort: known(one("sort"), ["new"]),
     page: Math.min(Math.max(Number(one("page")) || 1, 1), 50),
   };
 }
@@ -30,24 +35,24 @@ export const toQuery = (s: Search, change: Partial<Search> = {}) => {
   return text ? `/explore?${text}` : "/explore";
 };
 
-const work = async (db: Db, s: Search) => {
-  const { data } = await db.rpc("explore", {
+/** A list query's rows. Failures throw, so an error is never shown or cached as "nothing found". */
+export const rows = <T,>(result: { data: T[] | null; error: { message: string } | null }): T[] => must(result) ?? [];
+
+const work = async (db: Db, s: Search) =>
+  rows(await db.rpc("explore", {
     p_q: s.q, p_field: s.field, p_institution: s.institution, p_tag: s.tag,
     p_type: isType(s.type) ? s.type : undefined, p_status: (s.status as Status) || undefined,
     p_since: s.since ? new Date(Date.now() - periods[s.since as keyof typeof periods][1] * 864e5).toISOString() : undefined,
+    p_seeking: s.seeking === "1", p_sort: s.sort === "new" ? "newest" : "relevance",
     p_limit: pageSize, p_offset: (s.page - 1) * pageSize,
-  });
-  return data ?? [];
-};
-const people = async (db: Db, s: Search, limit = pageSize) => {
-  const { data } = await db.rpc("search_members", { p_q: s.q, p_institution: s.institution, p_limit: limit, p_offset: (s.page - 1) * limit });
-  return data ?? [];
-};
+  }));
+const people = async (db: Db, s: Search, limit = pageSize) =>
+  rows(await db.rpc("search_members", { p_q: s.q, p_institution: s.institution, p_limit: limit, p_offset: (s.page - 1) * limit }));
 
 async function run(db: Db, s: Search) {
   if (s.type === "people") return { work: [], people: await people(db, s) };
   // People appear beside the work when words were typed and no work-only filter is on.
-  const alsoPeople = s.q && !s.type && !s.field && !s.status && !s.since && !s.tag && s.page === 1;
+  const alsoPeople = s.q && !s.type && !s.field && !s.status && !s.since && !s.tag && !s.seeking && s.page === 1;
   const [found, members] = await Promise.all([work(db, s), alsoPeople ? people(db, s, 4) : []]);
   return { work: found, people: members };
 }
@@ -74,6 +79,5 @@ export async function getFeed() {
     db.rpc("explore", { p_limit: 5 }),
     db.rpc("explore", { p_seeking: true, p_status: "open", p_limit: 4 }),
   ]);
-  if (recent.error) throw new Error(recent.error.message);
-  return { recent: recent.data, questions: questions.data ?? [] };
+  return { recent: rows(recent), questions: rows(questions) };
 }
