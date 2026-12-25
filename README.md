@@ -4,6 +4,25 @@ A research network rooted in Nepal, for the part of research that usually stays 
 
 > विद्याधनं सर्वधनप्रधानम्
 
+![Homepage: "Knowledge grows when shared", with बोध woven beside it](docs/screenshots/home.webp)
+
+## Screenshots
+
+All names and research shown are made-up sample data.
+
+| Explore | Contribution |
+| --- | --- |
+| ![Search with type and field filters](docs/screenshots/explore.webp) | ![An idea page with its woven cover](docs/screenshots/contribution.webp) |
+
+| Dashboard | Project |
+| --- | --- |
+| ![A member's dashboard](docs/screenshots/dashboard.webp) | ![A research project overview](docs/screenshots/project.webp) |
+
+<p>
+  <img src="docs/screenshots/mobile-dashboard.webp" alt="Dashboard on a phone" width="260">
+  <img src="docs/screenshots/mobile-explore.webp" alt="Explore on a phone" width="260">
+</p>
+
 ## What it does
 
 - **Share work** as an idea, research proposal, resource or research project, with drafts, version history and file attachments.
