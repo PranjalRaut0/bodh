@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Button } from "@/components/ui/button";
 import { ActionForm } from "@/components/ui/action-form";
 import { accountTypes } from "@/config/site";
 import { signUp } from "@/modules/auth/actions";
@@ -29,7 +30,7 @@ export default function SignUp({ searchParams }: PageProps<"/sign-up">) {
           </div>
           <p className="hint mt-2">You can change this later. It does not affect what you can do.</p>
         </fieldset>
-        <button className="btn btn-solid">Create account</button>
+        <Button>Create account</Button>
       </ActionForm>
       <p className="mt-6">Have an account? <Link href="/sign-in" className="link">Sign in</Link></p>
     </AuthPage>

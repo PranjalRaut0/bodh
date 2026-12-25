@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ActionForm } from "@/components/ui/action-form";
-import { Empty, Leaf, LeafList, LeafSkeleton, PageTitle, Tabs, VisibilityMark } from "@/components/ui/pieces";
+import { Modal } from "@/components/ui/modal";
+import { Empty, Main, PageTitle, Rows, RowsSkeleton, Tabs, VisibilityMark, WorkRow } from "@/components/ui/pieces";
 import { formatDay } from "@/lib/format";
 import { must } from "@/lib/supabase/must";
 import { memberDb } from "@/lib/supabase/server";
@@ -17,10 +19,10 @@ const tabs = { ideas: "Ideas", drafts: "Drafts", reading: "Reading list", refere
 
 export default function Research({ params }: PageProps<"/research/[[...tab]]">) {
   return (
-    <main id="main" className="wrap py-8 md:py-12">
-      <PageTitle aside={<Link href="/create" className="btn">Create</Link>}>My research <span className="text-[1.25rem] text-brown">only you see this page</span></PageTitle>
-      <Suspense fallback={<LeafSkeleton />}><Workspace params={params} /></Suspense>
-    </main>
+    <Main>
+      <PageTitle note="Only you see this page." aside={<Link href="/create" className={buttonVariants({ variant: "outline" })}>Create</Link>}>My research</PageTitle>
+      <Suspense fallback={<RowsSkeleton />}><Workspace params={params} /></Suspense>
+    </Main>
   );
 }
 
@@ -47,20 +49,20 @@ async function Work({ tab }: { tab: string }) {
   const data = must(await query.order("updated_at", { ascending: false }).limit(100));
   if (!data?.length) {
     return tab === "published" ? <Empty>Nothing published yet. Drafts are fine for as long as you need.</Empty>
-      : <Empty action={<Link href="/create/idea" className="btn btn-solid">Write an idea</Link>}>{tab === "drafts" ? "No drafts." : "No ideas yet. One line is enough to start."}</Empty>;
+      : <Empty action={<Link href="/create/idea" className={buttonVariants()}>Write an idea</Link>}>{tab === "drafts" ? "No drafts." : "No ideas yet. One line is enough to start."}</Empty>;
   }
   return (
-    <LeafList>
+    <Rows>
       {data.map((c) => (
-        <Leaf key={c.id} item={{ id: c.id, type: c.type, title: c.title, excerpt: (c.question || c.body).slice(0, 200) }}>
+        <WorkRow key={c.id} item={{ id: c.id, type: c.type, title: c.title, excerpt: (c.question || c.body).slice(0, 200) }}>
           <p className="mt-2 flex flex-wrap items-center gap-3"><VisibilityMark value={c.visibility} draft={!c.published_at} /><span className="hint">Edited {formatDay(c.updated_at)}</span></p>
           <div className="mt-3 flex flex-wrap items-start gap-2">
-            <Link href={`/c/${c.id}/edit`} className="btn btn-small">Edit</Link>
-            {!c.published_at || c.visibility === "private" ? <ShareForm id={c.id} current={c.visibility} /> : null}
+            <Link href={`/c/${c.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>Edit</Link>
+            {!c.published_at || c.visibility === "private" ? <ShareForm id={c.id} current={c.visibility} size="sm" /> : null}
           </div>
-        </Leaf>
+        </WorkRow>
       ))}
-    </LeafList>
+    </Rows>
   );
 }
 
@@ -70,8 +72,8 @@ async function Reading() {
     .select("contribution:contributions!inner(id, type, title, question, body, fields, published_at, creator:profiles!contributions_creator_id_fkey(handle, name))")
     .eq("member_id", viewer.id).order("created_at", { ascending: false }).limit(100));
   return data?.length ? (
-    <LeafList>{data.map(({ contribution: c }) => <Leaf key={c.id} item={{ ...c, excerpt: (c.question || c.body).slice(0, 200), author: c.creator }} />)}</LeafList>
-  ) : <Empty action={<Link href="/explore" className="btn">Explore</Link>}>Anything you save while reading appears here.</Empty>;
+    <Rows>{data.map(({ contribution: c }) => <WorkRow key={c.id} item={{ ...c, excerpt: (c.question || c.body).slice(0, 200), author: c.creator }} />)}</Rows>
+  ) : <Empty action={<Link href="/explore" className={buttonVariants({ variant: "outline" })}>Explore</Link>}>Anything you save while reading appears here.</Empty>;
 }
 
 async function Notes({ kind }: { kind: "note" | "reference" }) {
@@ -89,28 +91,27 @@ async function Notes({ kind }: { kind: "note" | "reference" }) {
   );
   return (
     <div className="max-w-3xl">
-      <ActionForm action={saveNote.bind(null, kind, null)} reset className="grid gap-3">
+      <ActionForm action={saveNote.bind(null, kind, null)} reset className="panel grid gap-4 p-5 md:p-6">
         {inputs()}
-        <button className="btn btn-solid justify-self-start">{kind === "note" ? "Add note" : "Add reference"}</button>
+        <Button className="justify-self-start">{kind === "note" ? "Add note" : "Add reference"}</Button>
       </ActionForm>
-      <ul className="mt-8 border-t">
+      <ul className="rows mt-8 empty:hidden">
         {data?.map((n) => (
-          <li key={n.id} className="border-b py-4">
-            <h2 className="title text-[1.25rem] [overflow-wrap:anywhere]">{n.url ? <a className="link" href={n.url} rel="nofollow noopener" target="_blank">{n.title}</a> : n.title}</h2>
+          <li key={n.id} className="py-4">
+            <h2 className="heading text-[1.25rem] [overflow-wrap:anywhere]">{n.url ? <a className="link" href={n.url} rel="nofollow noopener" target="_blank">{n.title}</a> : n.title}</h2>
             {n.body ? <p className="mt-1 whitespace-pre-line [overflow-wrap:anywhere]">{n.body}</p> : null}
             <p className="hint mt-1">Edited {formatDay(n.updated_at)}</p>
             <div className="mt-2 flex flex-wrap items-start gap-2">
-              <details className="open:w-full">
-                <summary className="btn btn-quiet btn-small">Edit</summary>
-                <ActionForm action={saveNote.bind(null, kind, n.id)} className="mt-3 grid gap-3">{inputs(n)}<button className="btn btn-small justify-self-start">Save</button></ActionForm>
-              </details>
-              {kind === "note" ? <form action={noteToIdea.bind(null, n.id)}><button className="btn btn-quiet btn-small">Turn into an idea</button></form> : null}
-              <form action={deleteNote.bind(null, n.id)}><button className="btn btn-quiet btn-small" aria-label={`Delete ${n.title}`}>Delete</button></form>
+              <Modal size="sm" trigger="Edit" aria-label={`Edit ${n.title}`} title={kind === "note" ? "Edit note" : "Edit reference"}>
+                <ActionForm action={saveNote.bind(null, kind, n.id)} className="grid gap-4">{inputs(n)}<Button className="justify-self-start">Save</Button></ActionForm>
+              </Modal>
+              {kind === "note" ? <form action={noteToIdea.bind(null, n.id)}><Button variant="outline" size="sm">Turn into an idea</Button></form> : null}
+              <form action={deleteNote.bind(null, n.id)}><Button variant="outline" size="sm" aria-label={`Delete ${n.title}`}>Delete</Button></form>
             </div>
           </li>
         ))}
       </ul>
-      {data?.length ? null : <Empty>{kind === "note" ? "Notes stay private. Turn one into an idea when it is ready." : "Keep papers and links here. Only you see them."}</Empty>}
+      {data?.length ? null : <div className="mt-8"><Empty>{kind === "note" ? "Notes stay private. Turn one into an idea when it is ready." : "Keep papers and links here. Only you see them."}</Empty></div>}
     </div>
   );
 }

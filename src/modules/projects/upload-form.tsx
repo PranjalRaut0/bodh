@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
 import { LatticeLoader } from "@/components/react-bits/lattice-loader";
 import { upload } from "@/config/site";
 import { checkFiles, uploadFiles } from "@/modules/contributions/upload";
@@ -30,14 +31,14 @@ export function UploadForm({ id }: { id: string }) {
   };
 
   return (
-    <form onSubmit={submit} className="mt-4 grid gap-2" aria-busy={pending}>
+    <form onSubmit={submit} className="panel mt-5 grid gap-3 p-5" aria-busy={pending}>
       <label>
         <span className="label">Attach files</span>
-        <input className="input file:mr-4 file:border-0 file:bg-transparent file:font-semibold file:text-navy" type="file" name="files" multiple accept={upload.accept} />
+        <input className="input" type="file" name="files" multiple accept={upload.accept} />
         <span className="hint">PDF, images, CSV, text or zip, up to 10 MB each.</span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button className="btn" disabled={pending}>Upload</button>
+        <Button variant="outline" disabled={pending}>Upload</Button>
         {pending ? <LatticeLoader className="hint inline-flex" /> : null}
       </div>
       <p role="alert" className="error" hidden={!error}>{error}</p>

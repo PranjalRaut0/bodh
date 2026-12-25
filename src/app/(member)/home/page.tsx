@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { Empty, Leaf, LeafList, LeafSkeleton, MemberLink, PageTitle, Section } from "@/components/ui/pieces";
+import { badgeVariants } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Empty, Main, MemberLink, PageTitle, Rows, RowsSkeleton, Section, WorkCard, WorkGrid } from "@/components/ui/pieces";
+import { Weave } from "@/components/weave";
 import { statuses, visibilities, type Status, type Visibility } from "@/config/site";
 import { formatDay, href, plural } from "@/lib/format";
 import { requireViewer } from "@/modules/auth/viewer";
@@ -12,9 +15,9 @@ export const metadata: Metadata = { title: "Home" };
 
 export default function Home() {
   return (
-    <main id="main" className="wrap py-8 md:py-12">
-      <Suspense fallback={<LeafSkeleton />}><Dashboard /></Suspense>
-    </main>
+    <Main>
+      <Suspense fallback={<RowsSkeleton />}><Dashboard /></Suspense>
+    </Main>
   );
 }
 
@@ -28,11 +31,11 @@ async function Dashboard() {
     <>
       <PageTitle>{newcomer ? "Welcome to Bodh" : <span className="[overflow-wrap:anywhere]">Welcome back, {viewer.name}</span>}</PageTitle>
       {/* One column on phones: invitations, work, then saved and follows. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-y-10 md:grid-cols-[minmax(0,1fr)_18rem] md:grid-rows-[auto_1fr] md:gap-x-14 md:gap-y-0">
-        <div className="peer min-w-0 empty:hidden md:col-start-2 md:row-start-1">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-y-10 min-[64rem]:grid-cols-[minmax(0,1fr)_18rem] min-[64rem]:grid-rows-[auto_1fr] min-[64rem]:gap-x-12 min-[64rem]:gap-y-0">
+        <div className="peer min-w-0 empty:hidden min-[64rem]:col-start-2 min-[64rem]:row-start-1">
           <Suspense fallback={null}><Invitations /></Suspense>
         </div>
-        <div className="min-w-0 md:col-start-1 md:row-span-2 md:row-start-1 peer-[:not(:empty)]:[&_[data-none]]:hidden">
+        <div className={`min-w-0 min-[64rem]:col-start-1 min-[64rem]:row-span-2 min-[64rem]:row-start-1 peer-[:not(:empty)]:[&_[data-none]]:hidden ${newcomer && !saves.length && !following ? "min-[64rem]:peer-empty:col-end-3" : ""}`}>
           {newcomer ? (
             <>
               <FirstSteps />
@@ -41,30 +44,33 @@ async function Dashboard() {
           ) : (
             <Section title="Your projects" action={<Link className="link" href="/projects">All</Link>}>
               {mine.length ? (
-                <Rows>{mine.map((p) => (
-                  <li key={p.id} className="border-b py-3.5">
-                    <Link className="title text-[1.375rem] [overflow-wrap:anywhere] no-underline hover:underline" href={`/projects/${p.id}`}>{p.title}</Link>
-                    <p className="hint">
-                      {p.tasks.length ? <Link className="link" href={`/projects/${p.id}/tasks`}>{plural(p.tasks.length, "open task")} for you</Link> : p.published_at ? "No open tasks for you" : "Draft"}
-                      {p.tasks[0]?.due_on ? `, next due ${formatDay(p.tasks[0].due_on)}` : ""}
-                    </p>
+                <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">{mine.map((p) => (
+                  <li key={p.id} className="group thread-project on-night relative flex min-w-0 flex-col bg-cobalt text-white">
+                    <Weave seed={p.id} type="project" cell={6} className="h-20" />
+                    <div className="flex flex-1 flex-col gap-3 p-5">
+                      <Link className="heading text-[1.3125rem] no-underline after:absolute after:inset-0 [overflow-wrap:anywhere] group-hover:underline" href={`/projects/${p.id}`}>{p.title}</Link>
+                      <p className="mt-auto font-medium">
+                        {p.tasks.length ? <Link className="relative z-1" href={`/projects/${p.id}/tasks`}>{plural(p.tasks.length, "open task")} for you</Link> : p.published_at ? "No open tasks for you" : "Draft"}
+                        {p.tasks[0]?.due_on ? `, next due ${formatDay(p.tasks[0].due_on)}` : ""}
+                      </p>
+                    </div>
                   </li>
-                ))}</Rows>
-              ) : <Empty action={<Link className="btn btn-small" href="/create/project">Start a project</Link>}>No projects yet. Any idea of yours can become one.</Empty>}
+                ))}</ul>
+              ) : <Empty action={<Link className={buttonVariants({ size: "sm" })} href="/create/project">Start a project</Link>}>No projects yet. Any idea of yours can become one.</Empty>}
             </Section>
           )}
           {drafts.length ? (
             <Section title="Unfinished drafts" action={<Link className="link" href="/research/drafts">All drafts</Link>}>
               <Rows>{drafts.map((d) => (
-                <li key={d.id} className="border-b py-2.5"><Link className="title text-[1.1875rem] [overflow-wrap:anywhere] no-underline hover:underline" href={href(d)}>{d.title}</Link></li>
+                <li key={d.id} className="py-2.5"><Link className="heading text-[1.1875rem] [overflow-wrap:anywhere] no-underline hover:underline" href={href(d)}>{d.title}</Link></li>
               ))}</Rows>
             </Section>
           ) : null}
           {talk.length ? (
             <Section title="Discussions">
               <Rows>{talk.map((k) => (
-                <li key={k.id} className="border-b py-3.5">
-                  <p className="line-clamp-2 font-serif text-[1.0625rem] [overflow-wrap:anywhere]">{k.body}</p>
+                <li key={k.id} className="py-4">
+                  <p className="line-clamp-2 text-[1.0625rem] [overflow-wrap:anywhere]">{k.body}</p>
                   <p className="hint"><MemberLink {...k.author} /> on <Link className="link [overflow-wrap:anywhere]" href={`${href(k.on)}${k.on.type === "project" ? "/discussion" : ""}#comment-${k.id}`}>{k.on.title}</Link></p>
                 </li>
               ))}</Rows>
@@ -73,7 +79,7 @@ async function Dashboard() {
           {updates.length ? (
             <Section title="Research updates">
               <Rows>{updates.map((a) => (
-                <li key={a.id} className="border-b py-3 [overflow-wrap:anywhere]">
+                <li key={a.id} className="py-3 [overflow-wrap:anywhere]">
                   <MemberLink {...a.actor!} /> {sentence(a)} <Link className="link" href={href(a.on)}>{a.on.title}</Link>
                   <span className="hint block">{formatDay(a.created_at)}</span>
                 </li>
@@ -81,15 +87,15 @@ async function Dashboard() {
             </Section>
           ) : null}
           <Section title={fromFollows ? "New in what you follow" : "Community activity"} action={<Link className="link" href="/explore">Explore</Link>}>
-            {community.length ? <LeafList>{community.map((c) => <Leaf key={c.id} item={c} />)}</LeafList> : <Empty>Nothing public yet. Yours could be first.</Empty>}
+            {community.length ? <WorkGrid className="sm:grid-cols-2">{community.map((c) => <WorkCard key={c.id} item={c} />)}</WorkGrid> : <Empty>Nothing public yet. Yours could be first.</Empty>}
           </Section>
         </div>
-        <aside className="min-w-0 md:col-start-2 md:row-start-2 md:peer-[:not(:empty)]:mt-9">
+        <aside className="min-w-0 min-[64rem]:col-start-2 min-[64rem]:row-start-2 min-[64rem]:peer-[:not(:empty)]:mt-9">
           {newcomer && !saves.length ? null : (
             <Section title="Saved" action={<Link className="link" href="/research/reading">All</Link>}>
               {saves.length ? (
                 <Rows>{saves.map((c) => (
-                  <li key={c.id} className="border-b py-2.5"><Link className="[overflow-wrap:anywhere] no-underline hover:underline" href={href(c)}>{c.title}</Link></li>
+                  <li key={c.id} className="py-2.5"><Link className="[overflow-wrap:anywhere] no-underline hover:underline" href={href(c)}>{c.title}</Link></li>
                 ))}</Rows>
               ) : <p className="hint">Save anything you want to read later.</p>}
             </Section>
@@ -98,7 +104,7 @@ async function Dashboard() {
             <Section title="Followed interests">
               {topics.length ? (
                 <ul className="flex flex-wrap gap-2">{topics.map((t) => (
-                  <li key={t.kind + t.value}><Link className="mark text-olive no-underline [overflow-wrap:anywhere] hover:underline" href={`/explore?${t.kind}=${encodeURIComponent(t.value)}`}>{t.value}</Link></li>
+                  <li key={t.kind + t.value}><Link className={badgeVariants({ variant: "outline" })} href={`/explore?${t.kind}=${encodeURIComponent(t.value)}`}>{t.value}</Link></li>
                 ))}</ul>
               ) : null}
               {people.length ? (
@@ -114,8 +120,6 @@ async function Dashboard() {
     </>
   );
 }
-
-const Rows = ({ children }: { children: ReactNode }) => <ul className="border-t">{children}</ul>;
 
 /** What someone did, worded to sit between their name and the title of the work. */
 function sentence(a: { kind: string; data: unknown }): ReactNode {
@@ -142,12 +146,14 @@ function FirstSteps() {
     ["Find people and work", "Search by field, institution or topic.", "/explore", "Explore"],
   ];
   return (
-    <ol className="border-t">
+    <ol className="grid gap-4 sm:grid-cols-3">
       {steps.map(([title, text, to, label], i) => (
-        <li key={to} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-b py-5 md:grid-cols-[1.5rem_minmax(0,1fr)_auto] md:gap-x-6">
-          <span className="title self-start text-2xl text-maroon" aria-hidden="true">{i + 1}</span>
-          <div><h2 className="title text-[1.375rem]">{title}</h2><p>{text}</p></div>
-          <Link href={to} className={`col-start-2 justify-self-start md:col-start-3 ${i === 0 ? "btn btn-solid" : "btn"}`}>{label}</Link>
+        <li key={to} className={`thread-${(["proposal", "idea", "resource"] as const)[i]} group panel flex flex-col`}>
+          <Weave seed={`step-${to}`} type={(["proposal", "idea", "resource"] as const)[i]} cell={7} className="h-16 sm:h-28" />
+          <div className="flex flex-1 flex-col items-start gap-2 p-5">
+            <h2 className="heading text-[1.3125rem]">{i + 1}. {title}</h2><p>{text}</p>
+            <Link href={to} className={buttonVariants({ variant: i === 0 ? "default" : "outline", className: "mt-auto" })}>{label}</Link>
+          </div>
         </li>
       ))}
     </ol>

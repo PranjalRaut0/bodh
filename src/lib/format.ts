@@ -6,6 +6,8 @@ const graphemes = new Intl.Segmenter("ne", { granularity: "grapheme" });
 
 export const formatDay = (iso: string) => day.format(new Date(iso));
 export const formatTime = (iso: string) => minute.format(new Date(iso));
+/** Marks text that is mostly Nepali, so it gets the right spacing and is read aloud correctly. */
+export const langOf = (text: string) => ((text.match(/[\u0900-\u097f]/g)?.length ?? 0) * 2 > text.replace(/\s/g, "").length ? "ne" : undefined);
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** First letter as a reader sees it, so Devanagari vowel signs stay attached. */
 export const initial = (name: string) => [...graphemes.segment(name.trim())][0]?.segment.toUpperCase() ?? "";

@@ -1,7 +1,10 @@
+import { Weave } from "@/components/weave";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { LeafSkeleton, PageTitle, Section } from "@/components/ui/pieces";
+import { Button } from "@/components/ui/button";
+import { Main, PageTitle, FormSkeleton, Section } from "@/components/ui/pieces";
+import { Modal } from "@/components/ui/modal";
 import { types } from "@/config/site";
 import { uuid } from "@/lib/forms";
 import { fileSize, href } from "@/lib/format";
@@ -13,10 +16,17 @@ export const metadata: Metadata = { title: "Edit" };
 
 export default function Edit(props: PageProps<"/c/[id]/edit">) {
   return (
-    <main id="main" className="wrap max-w-3xl! py-8 md:py-12">
-      <Suspense fallback={<LeafSkeleton />}><Editor {...props} /></Suspense>
-    </main>
+    <Main side={<Suspense fallback={null}><Cloth {...props} /></Suspense>}>
+      <Suspense fallback={<FormSkeleton />}><Editor {...props} /></Suspense>
+    </Main>
   );
+}
+
+/** The same cloth this work wears everywhere else. */
+async function Cloth({ params }: PageProps<"/c/[id]/edit">) {
+  const { id } = await params;
+  const work = uuid.test(id) ? await getOwnWork(id) : null;
+  return work ? <Weave seed={work.id} type={work.type} cell={9} className="h-full" /> : null;
 }
 
 async function Editor({ params }: PageProps<"/c/[id]/edit">) {
@@ -35,12 +45,12 @@ async function Editor({ params }: PageProps<"/c/[id]/edit">) {
       }} />
       {work.attachments.length ? (
         <Section title="Attached files">
-          <ul className="border-t">
+          <ul className="rows">
             {work.attachments.map((f) => (
-              <li key={f.id} className="flex items-center justify-between gap-4 border-b py-3">
+              <li key={f.id} className="flex items-center justify-between gap-4 py-3">
                 <span className="[overflow-wrap:anywhere]">{f.filename} <span className="hint">{fileSize(f.size)}</span></span>
                 <form action={removeAttachment.bind(null, id, f.id)}>
-                  <button className="btn btn-quiet btn-small" aria-label={`Remove ${f.filename}`}>Remove</button>
+                  <Button variant="outline" size="sm" aria-label={`Remove ${f.filename}`}>Remove</Button>
                 </form>
               </li>
             ))}
@@ -49,12 +59,9 @@ async function Editor({ params }: PageProps<"/c/[id]/edit">) {
       ) : null}
       {!published && state.is_creator ? (
         <Section title="Delete this draft">
-          <details>
-            <summary className="btn btn-quiet">Delete draft</summary>
-            <form action={deleteDraft.bind(null, id)} className="mt-3 flex flex-wrap items-center gap-3">
-              <span>This cannot be undone.</span><button className="btn border-maroon! text-maroon!">Yes, delete it</button>
-            </form>
-          </details>
+          <Modal trigger="Delete draft" title="Delete this draft?" description="This cannot be undone." variant="destructive">
+            <form action={deleteDraft.bind(null, id)}><Button variant="destructive">Yes, delete it</Button></form>
+          </Modal>
         </Section>
       ) : null}
     </>

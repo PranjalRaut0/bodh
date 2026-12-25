@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
 import { LatticeLoader } from "@/components/react-bits/lattice-loader";
 import { fields, resourceKinds, statuses, upload, visibilities, type ContributionType, type Status, type Visibility } from "@/config/site";
 import { MemberPicker } from "@/modules/members/member-picker";
@@ -64,12 +65,12 @@ export function ContributionForm({ type, value }: { type: ContributionType; valu
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-6" aria-busy={pending}>
+    <form onSubmit={submit} className="grid gap-7" aria-busy={pending}>
       <input type="hidden" name="type" value={type} />
       {manage ? <input type="hidden" name="can_manage" value="1" /> : null}
       <label>
         <span className="label">Title</span>
-        <input className="input title text-[1.375rem]!" name="title" defaultValue={value?.title} maxLength={200} required placeholder={titleHint[type]} />
+        <input className="input heading min-h-16! text-[1.375rem]! md:text-[1.625rem]!" name="title" defaultValue={value?.title} maxLength={200} required placeholder={titleHint[type]} />
       </label>
 
       {type === "project"
@@ -121,7 +122,7 @@ export function ContributionForm({ type, value }: { type: ContributionType; valu
 
       <label>
         <span className="label">Attach files</span>
-        <input className="input file:mr-4 file:border-0 file:bg-transparent file:font-semibold file:text-navy" type="file" name="files" multiple accept={upload.accept} />
+        <input className="input" type="file" name="files" multiple accept={upload.accept} />
         <span className="hint">PDF, images, CSV, text or zip, up to 10 MB each.</span>
       </label>
       {manage ? (
@@ -146,10 +147,10 @@ export function ContributionForm({ type, value }: { type: ContributionType; valu
         <legend className="label">Who can see it?</legend>
         <div className="grid gap-2 sm:grid-cols-3">
           {Object.entries(visibilities).map(([key, { label, hint }]) => (
-            <label key={key} className="chip flex-col items-start! justify-center py-2.5!">
+            <label key={key} className="chip flex-col items-start! gap-0! py-3!">
               <input type="radio" name="visibility" value={key} defaultChecked={(value?.visibility ?? "private") === key}
                 disabled={key === "private" && value?.published && !value.isCreator} />
-              <span className="font-semibold">{label}</span><span className="text-[0.9375rem]">{hint}</span>
+              <span className="font-bold">{label}</span><span className="hint">{hint}</span>
             </label>
           ))}
         </div>
@@ -162,13 +163,13 @@ export function ContributionForm({ type, value }: { type: ContributionType; valu
       {manage ? null : <input type="hidden" name="visibility" value={value?.visibility} />}
 
       <p role="alert" className="error" hidden={!error}>{error}</p>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 border-t border-foreground pt-6">
         {value?.published ? (
-          <button className="btn btn-solid" value="save" disabled={pending}>Save changes</button>
+          <Button size="lg" value="save" disabled={pending}>Save changes</Button>
         ) : (
           <>
-            <button className="btn btn-solid" value="publish" disabled={pending}>Publish</button>
-            <button className="btn" value="save" disabled={pending}>Save private draft</button>
+            <Button size="lg" value="publish" disabled={pending}>Publish</Button>
+            <Button size="lg" variant="outline" value="save" disabled={pending}>Save private draft</Button>
           </>
         )}
         {pending ? <LatticeLoader className="hint inline-flex" /> : null}

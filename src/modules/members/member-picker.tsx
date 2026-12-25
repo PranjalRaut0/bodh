@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { roles } from "@/config/site";
 
 type Person = { handle: string; name: string };
@@ -45,11 +46,11 @@ export function MemberPicker({ withRoles = false, label = "Invite collaborators"
         }} />
       {found?.length === 0 ? <p role="status" className="hint mt-1">No member matches that.</p> : null}
       {found?.length ? (
-        <ul className="border border-t-0 bg-paper">
+        <ul className="border border-t-0 border-input bg-card">
           {found.map((p) => (
             <li key={p.handle}>
-              <button type="button" className="w-full px-3 py-2.5 text-left hover:bg-ivory" onClick={() => add(p)}>
-                {p.name} <span className="text-brown">@{p.handle}</span>
+              <button type="button" className="w-full px-3 py-2.5 text-left hover:bg-muted" onClick={() => add(p)}>
+                {p.name} <span className="text-muted-foreground">@{p.handle}</span>
               </button>
             </li>
           ))}
@@ -57,17 +58,17 @@ export function MemberPicker({ withRoles = false, label = "Invite collaborators"
       ) : null}
       <ul>
         {chosen.map((c) => (
-          <li key={c.handle} className="mt-2 flex flex-wrap items-center gap-3">
+          <li key={c.handle} className="mt-2 flex flex-wrap items-center gap-3 border-b pb-2">
             <input type="hidden" name="invite" value={`${c.handle}:${c.role}`} />
-            <span className="mr-auto">{c.name} <span className="text-brown">@{c.handle}</span></span>
+            <span className="mr-auto">{c.name} <span className="text-muted-foreground">@{c.handle}</span></span>
             {withRoles ? (
               <select aria-label={`Role for ${c.name}`} className="input w-auto!" value={c.role}
                 onChange={(e) => setChosen(chosen.map((x) => (x.handle === c.handle ? { ...x, role: e.target.value } : x)))}>
                 {invitable.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               </select>
             ) : null}
-            <button type="button" className="btn btn-quiet btn-small" onClick={() => setChosen(chosen.filter((x) => x.handle !== c.handle))}
-              aria-label={`Remove ${c.name}`}>Remove</button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setChosen(chosen.filter((x) => x.handle !== c.handle))}
+              aria-label={`Remove ${c.name}`}>Remove</Button>
           </li>
         ))}
       </ul>

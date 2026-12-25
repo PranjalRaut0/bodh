@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import type { LeafItem } from "@/components/ui/pieces";
+import type { WorkItem } from "@/components/ui/pieces";
 import type { Visibility } from "@/config/site";
 import { must } from "@/lib/supabase/must";
 import { publicDb, type Db } from "@/lib/supabase/server";
@@ -25,8 +25,8 @@ export async function loadMember(db: Db, handle: string) {
       .eq("member_id", profile.id).not("contribution.published_at", "is", null).limit(100).then(rows),
     db.from("affiliations").select("id, organisation, role").eq("member_id", profile.id).order("created_at").then(rows),
   ]);
-  const leaf = (c: {
-    id: string; type: LeafItem["type"]; title: string; excerpt: string; body: string; fields: string[]; seeking: string;
+  const toItem = (c: {
+    id: string; type: WorkItem["type"]; title: string; excerpt: string; body: string; fields: string[]; seeking: string;
     published_at: string | null; visibility: Visibility;
   }) => ({
     id: c.id, type: c.type, title: c.title, excerpt: (c.excerpt || c.body).slice(0, 240), fields: c.fields, seeking: c.seeking,
@@ -35,14 +35,14 @@ export async function loadMember(db: Db, handle: string) {
   return {
     profile,
     affiliations,
-    work: own.map(leaf),
+    work: own.map(toItem),
     collaborations: joined
       .filter(({ contribution: c }) => c.type === "project" || c.creator_id !== profile.id)
       .map(({ contribution: c, is_author, credit }) => ({
-        ...leaf(c), is_author, credit, role: c.project_members.find((m) => m.member_id === profile.id)?.role ?? null,
+        ...toItem(c), is_author, credit, role: c.project_members.find((m) => m.member_id === profile.id)?.role ?? null,
       })),
     credited: joined.filter((m) => m.is_author || m.credit)
-      .map(({ contribution: c, is_author, credit }) => ({ ...leaf(c), is_author, credit })),
+      .map(({ contribution: c, is_author, credit }) => ({ ...toItem(c), is_author, credit })),
   };
 }
 export type MemberPage = NonNullable<Awaited<ReturnType<typeof loadMember>>>;

@@ -1,53 +1,67 @@
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { Suspense } from "react";
-import { Empty, Leaf, LeafList, LeafSkeleton, Section } from "@/components/ui/pieces";
-import { href } from "@/lib/format";
+import { Suspense, type CSSProperties } from "react";
+import { Loom } from "@/components/loom";
+import { SplitText } from "@/components/react-bits/split-text";
+import { buttonVariants } from "@/components/ui/button";
+import { Empty, GridSkeleton, WorkCard, WorkGrid } from "@/components/ui/pieces";
+import { Weave } from "@/components/weave";
+import type { ContributionType } from "@/config/site";
+import { href, langOf } from "@/lib/format";
 import { getFeed } from "@/modules/discovery/queries";
 
-const path = [
-  ["Idea", "Ask in one line. Hear what others know."],
-  ["Proposal", "Write down the question, method and plan."],
-  ["Project", "Gather a team. Keep tasks, sources and results together."],
-  ["Publication", "Take it wherever you like. Bodh keeps the record of who did what."],
+const path: [string, string, ContributionType][] = [
+  ["Idea", "Ask in one line. Hear what others know.", "idea"],
+  ["Proposal", "Write down the question, method and plan.", "proposal"],
+  ["Project", "Gather a team. Keep tasks, sources and results together.", "project"],
+  ["Publication", "Take it wherever you like. Bodh keeps the record of who did what.", "resource"],
 ];
 
 export default function Homepage() {
   return (
     <main id="main">
-      <section className="bg-navy text-ivory">
-        <div className="wrap flex">
-          <span aria-hidden="true" className="ruling w-1 shrink-0 border-x border-straw" />
-          <div className="min-w-0 flex-1 px-5 py-14 md:px-14 md:py-24">
-            <p lang="sa" className="motto title text-[clamp(2.1rem,7.6vw,5.25rem)] leading-[1.4]! text-straw">विद्याधनं सर्वधनप्रधानम्</p>
-            <h1 className="mt-5 text-[clamp(1.75rem,3.6vw,2.75rem)]">Knowledge grows when shared.</h1>
-            <p className="mt-3 max-w-[46ch] text-[1.1875rem]">A research network for ideas, unfinished work and the people who can help with them.</p>
-            <p className="mt-8 grid gap-3 sm:flex sm:flex-wrap">
-              <Link href="/explore" className="btn border-straw! bg-straw! text-navy!">Explore research</Link>
-              <Link href="/sign-up" className="btn border-straw! text-ivory! hover:bg-navy-lift!">Join Bodh</Link>
+      <section className="on-night bg-night text-white">
+        <div className="grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <Loom />
+          <div className="flex flex-col justify-center px-5 py-10 md:order-first md:py-8 md:pr-10 md:pl-[max(2.5rem,calc((100vw-80rem)/2+2.5rem))]">
+            <h1 className="display text-[clamp(2.5rem,5.4vw,5.25rem)] text-wrap"><SplitText text="Knowledge grows when shared." /></h1>
+            <p className="mt-6 max-w-[38ch] text-lg text-night-text">A research network for ideas, unfinished work and the people who can help with them.</p>
+            <p className="mt-8 flex flex-wrap gap-3">
+              <Link href="/explore" className={buttonVariants({ variant: "marigold", size: "lg" })}>Explore research</Link>
+              <Link href="/sign-up" className={buttonVariants({ variant: "night", size: "lg" })}>Join Bodh</Link>
             </p>
-            <p className="mt-3 text-straw">No account needed to read.</p>
+            <p className="mt-4 text-[0.9375rem] text-night-text">No account needed to read.</p>
           </div>
-          <span aria-hidden="true" className="ruling w-1 shrink-0 border-x border-straw" />
         </div>
       </section>
 
       {/* Public but short-lived, so it stays out of the shell that is prefetched ahead of a click. */}
-      <Suspense fallback={<div className="wrap pt-12 md:pt-16"><LeafSkeleton rows={4} /></div>}><Feed /></Suspense>
+      <Suspense fallback={<div className="wrap pt-16 md:pt-24"><GridSkeleton cards={5} /></div>}><Feed /></Suspense>
 
-      <section id="about" className="wrap pt-16">
-        <h2 className="title max-w-[24ch] text-[2rem]">Research starts long before the paper.</h2>
-        <p className="mt-3 max-w-[62ch]">
-          Bodh is an independent network, rooted in Nepal, for the part of research that usually stays in notebooks. Post in any language.
-          Comments here are community feedback, not peer review.
-        </p>
-        <ol className="mt-8 grid border-y md:grid-cols-4 md:divide-x">
-          {path.map(([name, text]) => (
-            <li key={name} className="border-b py-5 last:border-b-0 md:border-b-0 md:px-6 md:first:pl-0">
-              <h3 className="title text-[1.375rem]">{name}</h3><p className="mt-1">{text}</p>
-            </li>
-          ))}
-        </ol>
-        <p className="hint mt-3">Every step is optional. Stop at an idea if that is all it needs.</p>
+      <section id="about" className="wrap pt-20 md:pt-28">
+        <div className="grid gap-x-16 gap-y-10 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <div className="md:sticky md:top-28 md:self-start">
+            <h2 className="display text-[clamp(2rem,4.4vw,3.75rem)]">Research starts long before the paper.</h2>
+            <p className="mt-6 max-w-[46ch] text-lg">
+              Bodh is an independent network, rooted in Nepal, for the part of research that usually stays in notebooks. Post in any language.
+            </p>
+            <p className="mt-4 max-w-[46ch] text-lg">Comments here are community feedback, not peer review.</p>
+            <p className="hint mt-4 max-w-[46ch]">Every step is optional. Stop at an idea if that is all it needs.</p>
+          </div>
+          <ol className="stack grid gap-5">
+            {path.map(([name, text, type], i) => (
+              <li key={name} style={{ "--i": i } as CSSProperties} className={`thread-${type} bg-[var(--g)] text-[var(--on)]`}>
+                <div className="grid min-h-64 grid-cols-[minmax(0,1fr)_5.5rem] md:min-h-80 md:grid-cols-[minmax(0,1fr)_12rem]">
+                  <div className="flex flex-col p-5 md:px-7">
+                    <h3 className="display text-[1.75rem] md:text-[2.25rem]">{name}</h3>
+                    <p className="mt-auto max-w-[26ch] pt-8 text-lg font-medium md:text-xl">{text}</p>
+                  </div>
+                  <Weave seed={`step-${name}`} type={type} cell={8} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
     </main>
   );
@@ -56,32 +70,42 @@ export default function Homepage() {
 async function Feed() {
   const { recent, questions } = await getFeed();
   return (
-    <div className="wrap grid gap-x-14 gap-y-12 pt-12 md:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] md:pt-16">
-      <Section title="Recent research activity" action={<Link className="link" href="/explore">See all</Link>}>
-        {recent.length ? (
-          <LeafList>
-            {recent.map((c) => (
-              <Leaf key={c.id} item={{ ...c, seeking: "", author: { name: c.author_name, handle: c.author_handle }, comments: Number(c.comment_count) }} />
-            ))}
-          </LeafList>
-        ) : <Empty action={<Link className="btn" href="/sign-up">Join Bodh</Link>}>Nothing has been published yet.</Empty>}
-      </Section>
-      <section>
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="section-title">Open questions looking for people</h2>
-          {questions.length ? <Link className="link" href="/explore?status=open&seeking=1">See all</Link> : null}
+    <>
+      <section className="wrap pt-16 md:pt-24">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <h2 className="display text-[clamp(2rem,4.4vw,3.75rem)]">Recent research activity</h2>
+          <Link className={buttonVariants({ variant: "outline" })} href="/explore">See all <ArrowRight /></Link>
         </div>
-        {questions.length ? (
-          <ul className="border-t">
-            {questions.map((c) => (
-              <li key={c.id} className="border-b py-4">
-                <Link className="title text-[1.25rem] [overflow-wrap:anywhere] no-underline hover:underline" href={href(c)}>{c.title}</Link>
-                <p className="mt-1 text-maroon [overflow-wrap:anywhere]">Looking for: {c.seeking}</p>
-              </li>
+        {recent.length ? (
+          <WorkGrid>
+            {recent.map((c, i) => (
+              <WorkCard key={c.id} wide={i === 0} item={{ ...c, seeking: "", author: { name: c.author_name, handle: c.author_handle }, comments: Number(c.comment_count) }} />
             ))}
-          </ul>
-        ) : <Empty>No open calls right now.</Empty>}
+          </WorkGrid>
+        ) : <Empty action={<Link className={buttonVariants()} href="/sign-up">Join Bodh</Link>}>Nothing has been published yet.</Empty>}
       </section>
-    </div>
+
+      <section className="mt-20 bg-marigold text-night md:mt-28">
+        <div className="wrap py-14 md:py-20">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 className="display max-w-[11.8em] text-[clamp(2rem,4.4vw,3.75rem)]">Open questions looking for people</h2>
+            {questions.length ? <Link className="font-bold" href="/explore?status=open&seeking=1">See all</Link> : null}
+          </div>
+          {questions.length ? (
+            <ul className="mt-10 border-t-2 border-night">
+              {questions.map((c) => (
+                <li key={c.id} className="border-b-2 border-night">
+                  <Link href={href(c)} className="group grid items-center gap-x-10 gap-y-2 py-5 no-underline transition-colors duration-150 hover:bg-night hover:text-white md:-mx-5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_2rem] md:px-5">
+                    <span lang={langOf(c.title)} className="heading text-[1.375rem] [overflow-wrap:anywhere] md:text-[1.75rem]">{c.title}</span>
+                    <span className="font-medium [overflow-wrap:anywhere]"><span className="font-bold">Looking for:</span> {c.seeking}</span>
+                    <ArrowRight aria-hidden="true" className="size-7 max-md:hidden" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mt-8 text-lg">No open calls right now.</p>}
+        </div>
+      </section>
+    </>
   );
 }

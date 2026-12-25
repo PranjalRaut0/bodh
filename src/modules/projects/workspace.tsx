@@ -1,8 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { ActionForm } from "@/components/ui/action-form";
-import { Empty, MemberLink, Section } from "@/components/ui/pieces";
-import { fileSize, formatDay, formatTime } from "@/lib/format";
+import { Modal } from "@/components/ui/modal";
+import { Empty, MemberLink, Meter, Section } from "@/components/ui/pieces";
+import { fileSize, formatDay, formatTime, plural } from "@/lib/format";
 import { Linked } from "@/modules/contributions/parts";
 import { getViewerState, type Work } from "@/modules/contributions/queries";
 import {
@@ -12,24 +15,24 @@ import {
 import { getProjectWork, isPublic } from "./queries";
 import { UploadForm } from "./upload-form";
 
+const tops = { todo: "border-t-input", doing: "border-t-marigold", done: "border-t-leaf" };
 const columns = { todo: "To do", doing: "Doing", done: "Done" } as const;
 
-/** "Edit" under an item. Closed, it costs one line; open, it takes the full width. */
-function Editor({ label, children }: { label: string; children: ReactNode }) {
+/** "Edit" under an item, in a dialog so the list behind it keeps its place. */
+function Editor({ label, title, children }: { label: string; title: string; children: ReactNode }) {
   return (
-    <details className="open:w-full">
-      <summary className="link-quiet inline-block py-1 text-[0.9375rem]" aria-label={label}>Edit</summary>
-      <div className="mt-2 grid gap-2 text-ink">{children}</div>
-    </details>
+    <Modal plain className="action" trigger="Edit" aria-label={label} title={title}>
+      <div className="grid gap-3">{children}</div>
+    </Modal>
   );
 }
 
-function Delete({ action, confirm, label, children = "Delete" }: {
-  action: Parameters<typeof ActionForm>[0]["action"]; confirm: string; label: string; children?: ReactNode;
+function Delete({ action, confirm, label, verb = "Delete", children = "Delete" }: {
+  action: Parameters<typeof ActionForm>[0]["action"]; confirm: string; label: string; verb?: string; children?: ReactNode;
 }) {
   return (
-    <ActionForm action={action} confirm={confirm}>
-      <button className="link-quiet py-1 text-[0.9375rem]" aria-label={label}>{children}</button>
+    <ActionForm action={action} confirm={confirm} confirmLabel={verb}>
+      <button className="action" aria-label={label}>{children}</button>
     </ActionForm>
   );
 }
@@ -37,7 +40,7 @@ function Delete({ action, confirm, label, children = "Delete" }: {
 type Person = { id: string; name: string };
 
 const AssigneeSelect = ({ people, value = "" }: { people: Person[]; value?: string }) => (
-  <select className="input h-11 py-0!" name="assignee" defaultValue={value}>
+  <select className="input" name="assignee" defaultValue={value}>
     <option value="">Nobody yet</option>
     {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
   </select>
@@ -46,17 +49,24 @@ const AssigneeSelect = ({ people, value = "" }: { people: Person[]; value?: stri
 export async function TaskBoard({ work }: { work: Work }) {
   const [{ tasks }, state] = await Promise.all([getProjectWork(work.id, isPublic(work)), getViewerState(work.id)]);
   const edits = state?.can_work;
+  const done = tasks.filter((t) => t.status === "done").length;
   const team = work.team.map((m) => ({ id: m.member_id, name: m.member.name }));
   // Read after the request's cookies, so this is the day of the visit and not of the build.
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kathmandu" });
   return (
     <>
-      <div className="grid gap-8 md:grid-cols-3 md:gap-0 md:divide-x md:border-y">
+      {tasks.length ? (
+        <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="w-56"><Meter done={done} total={tasks.length} label={`${done} of ${plural(tasks.length, "task")} done`} /></div>
+          <p className="font-semibold tabular-nums">{done} of {plural(tasks.length, "task")} done</p>
+        </div>
+      ) : null}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-3">
         {Object.entries(columns).map(([status, label]) => {
           const list = tasks.filter((t) => t.status === status);
           return (
-            <section key={status} aria-label={label} className="min-w-0 md:px-5 md:py-5 md:first:pl-0 md:last:pr-0">
-              <h2 className="section-title mb-3">{label} <span className="font-normal text-brown tabular-nums">{list.length}</span></h2>
+            <section key={status} aria-label={label} className={`min-w-0 border-t-[6px] bg-muted p-3 ${tops[status as keyof typeof columns]}`}>
+              <h2 className="heading mb-3 flex justify-between px-1 pt-1 text-[1.1875rem]">{label} <span className="tabular-nums">{list.length}</span></h2>
               <ul className="grid gap-3">
                 {list.map((t) => {
                   const overdue = t.due_on && t.due_on < today && status !== "done";
@@ -64,27 +74,27 @@ export async function TaskBoard({ work }: { work: Work }) {
                   const people = t.assignee_id && t.assignee && !team.some((p) => p.id === t.assignee_id)
                     ? [...team, { id: t.assignee_id, name: `${t.assignee.name} (left)` }] : team;
                   return (
-                    <li key={t.id} className="border bg-paper p-3.5">
-                      <p className="font-[550] [overflow-wrap:anywhere]">{t.title}</p>
+                    <li key={t.id} className="panel p-4">
+                      <p className="font-semibold [overflow-wrap:anywhere]">{t.title}</p>
                       <p className="hint flex flex-wrap gap-x-3">
                         {t.assignee ? <MemberLink {...t.assignee} /> : <span>Unassigned</span>}
-                        {t.due_on ? <span className={overdue ? "font-semibold text-maroon" : ""}>{overdue ? "Overdue: " : "Due "}{formatDay(t.due_on)}</span> : null}
+                        {t.due_on ? <span className={overdue ? "font-bold text-destructive" : ""}>{overdue ? "Overdue: " : "Due "}{formatDay(t.due_on)}</span> : null}
                       </p>
                       {edits ? (
                         <>
                           <ActionForm action={moveTask.bind(null, work.id, t.id)} className="mt-2.5 flex flex-wrap gap-2 [&>p]:w-full">
                             {Object.entries(columns).filter(([to]) => to !== status).map(([to, name]) => (
-                              <button key={to} name="to" value={to} className="btn btn-quiet btn-small" aria-label={`Move "${t.title}" to ${name}`}>{name}</button>
+                              <Button key={to} name="to" value={to} variant="outline" size="sm" aria-label={`Move "${t.title}" to ${name}`}>{name}</Button>
                             ))}
                           </ActionForm>
                           <div className="mt-1">
-                            <Editor label={`Edit "${t.title}"`}>
+                            <Editor label={`Edit "${t.title}"`} title="Edit task">
                               <ActionForm action={updateTask.bind(null, work.id, t.id)} className="grid gap-2">
                                 <label><span className="label">Task</span><input className="input" name="title" defaultValue={t.title} maxLength={200} required /></label>
                                 <label><span className="label">Assigned to</span><AssigneeSelect people={people} value={t.assignee_id ?? ""} /></label>
                                 <input type="hidden" name="was" value={t.assignee_id ?? ""} />
                                 <label><span className="label">Due</span><input className="input" type="date" name="due_on" defaultValue={t.due_on ?? ""} /></label>
-                                <button className="btn btn-small justify-self-start">Save task</button>
+                                <Button variant="outline" size="sm" className="justify-self-start">Save task</Button>
                               </ActionForm>
                               <Delete action={removeTask.bind(null, work.id, t.id)} confirm={`Delete "${t.title}"?`} label={`Delete "${t.title}"`}>Delete task</Delete>
                             </Editor>
@@ -95,17 +105,17 @@ export async function TaskBoard({ work }: { work: Work }) {
                   );
                 })}
               </ul>
-              {list.length ? null : <p className="hint">Nothing here.</p>}
+              {list.length ? null : <p className="hint px-1 pb-2">Nothing here.</p>}
             </section>
           );
         })}
       </div>
       {edits ? (
-        <ActionForm action={addTask.bind(null, work.id)} reset className="mt-6 grid items-end gap-3 md:grid-cols-[2fr_1fr_auto_auto] [&>p]:col-span-full">
+        <ActionForm action={addTask.bind(null, work.id)} reset className="panel mt-5 grid items-end gap-4 p-5 min-[64rem]:grid-cols-[2fr_1fr_auto_auto] [&>p]:col-span-full">
           <label><span className="label">New task</span><input className="input" name="title" maxLength={200} required /></label>
           <label><span className="label">Assign to</span><AssigneeSelect people={team} /></label>
           <label><span className="label">Due</span><input className="input" type="date" name="due_on" /></label>
-          <button className="btn btn-solid">Add task</button>
+          <Button>Add task</Button>
         </ActionForm>
       ) : null}
     </>
@@ -126,9 +136,9 @@ export async function Alongside({ work }: { work: Work }) {
       <div className="min-w-0">
         <Section title="Documents and drafts" action={<Link className="link" href={`${base}/documents`}>All documents</Link>}>
           {documents.length ? (
-            <ul className="border-t">
+            <ul className="rows">
               {documents.map((d) => (
-                <li key={d.id} className="border-b py-2.5 [overflow-wrap:anywhere]">
+                <li key={d.id} className="py-2.5 [overflow-wrap:anywhere]">
                   {d.url ? <a className="link" href={d.url} rel="nofollow noopener" target={d.at ? "_blank" : undefined}>{d.name}</a> : d.name}
                 </li>
               ))}
@@ -138,12 +148,12 @@ export async function Alongside({ work }: { work: Work }) {
       </div>
       <div className="min-w-0">
         <Section title="Discussion" action={<Link className="link" href={`${base}/discussion`}>Open discussion</Link>}>
-          <p className="hint mb-2">Community feedback, not peer review</p>
+          <p className="mb-3"><Badge variant="muted">Community feedback, not peer review</Badge></p>
           {comments.length ? (
-            <ul className="border-t">
+            <ul className="rows">
               {comments.map((c) => (
-                <li key={c.id} className="border-b py-2.5">
-                  <p className="line-clamp-2 font-serif [overflow-wrap:anywhere]">{c.body}</p>
+                <li key={c.id} className="py-2.5">
+                  <p className="line-clamp-2 [overflow-wrap:anywhere]">{c.body}</p>
                   <p className="hint flex flex-wrap gap-x-3">
                     <MemberLink {...c.author} /><span>{formatTime(c.created_at)}</span>
                     <Link className="link-quiet" href={`${base}/discussion#comment-${c.id}`} aria-label={`Reply to ${c.author.name}`}>Reply</Link>
@@ -160,24 +170,30 @@ export async function Alongside({ work }: { work: Work }) {
 
 export async function Milestones({ work }: { work: Work }) {
   const [{ milestones }, state] = await Promise.all([getProjectWork(work.id, isPublic(work)), getViewerState(work.id)]);
+  const reached = milestones.filter((m) => m.done).length;
   return (
     <>
       {milestones.length ? (
-        <ol className="border-t">
+        <>
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="w-56"><Meter done={reached} total={milestones.length} label={`${reached} of ${plural(milestones.length, "milestone")} reached`} /></div>
+          <p className="font-semibold tabular-nums">{reached} of {milestones.length} reached</p>
+        </div>
+        <ol className="rows">
           {milestones.map((m, i) => (
-            <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b py-2.5">
-              <span className="w-5 text-brown tabular-nums">{i + 1}</span>
+            <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
+              <span className="w-5 text-muted-foreground tabular-nums">{i + 1}</span>
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{m.title}</span>
-              {m.done ? <span className="mark text-olive">Reached</span> : null}
+              {m.done ? <Badge>Reached</Badge> : null}
               {state?.can_work ? (
                 <>
                   <ActionForm action={setMilestone.bind(null, work.id, m.id, !m.done)}>
-                    <button className="btn btn-quiet btn-small" aria-label={`${m.done ? "Reopen" : "Mark reached"}: ${m.title}`}>{m.done ? "Reopen" : "Mark reached"}</button>
+                    <Button variant="outline" size="sm" aria-label={`${m.done ? "Reopen" : "Mark reached"}: ${m.title}`}>{m.done ? "Reopen" : "Mark reached"}</Button>
                   </ActionForm>
-                  <Editor label={`Edit milestone "${m.title}"`}>
+                  <Editor label={`Edit milestone "${m.title}"`} title="Edit milestone">
                     <ActionForm action={renameMilestone.bind(null, work.id, m.id)} className="flex flex-wrap items-end gap-2 [&>p]:w-full">
                       <label className="min-w-52 flex-1"><span className="label">Milestone</span><input className="input" name="title" defaultValue={m.title} maxLength={160} required /></label>
-                      <button className="btn btn-small">Rename</button>
+                      <Button variant="outline" size="sm">Rename</Button>
                     </ActionForm>
                     <Delete action={removeMilestone.bind(null, work.id, m.id)} confirm={`Delete the milestone "${m.title}"?`} label={`Delete milestone "${m.title}"`}>Delete milestone</Delete>
                   </Editor>
@@ -186,11 +202,12 @@ export async function Milestones({ work }: { work: Work }) {
             </li>
           ))}
         </ol>
-      ) : <p>No milestones yet.</p>}
+        </>
+      ) : <Empty>No milestones yet.</Empty>}
       {state?.can_work ? (
-        <ActionForm action={addMilestone.bind(null, work.id)} reset className="mt-4 flex flex-wrap items-end gap-3 [&>p]:w-full">
+        <ActionForm action={addMilestone.bind(null, work.id)} reset className="panel mt-5 flex flex-wrap items-end gap-3 p-5 [&>p]:w-full">
           <label className="min-w-52 flex-1"><span className="label">New milestone</span><input className="input" name="title" maxLength={160} required /></label>
-          <button className="btn">Add milestone</button>
+          <Button variant="outline">Add milestone</Button>
         </ActionForm>
       ) : null}
     </>
@@ -227,22 +244,22 @@ export async function Entries({ work, kind, empty }: { work: Work; kind: Kind; e
   return (
     <>
       {list.length ? (
-        <ul className="border-t">
+        <ul className="rows">
           {list.map((e) => (
-            <li key={e.id} className="border-b py-3.5">
-              <p className="font-[550] [overflow-wrap:anywhere]">
+            <li key={e.id} className="py-3.5">
+              <p className="font-semibold [overflow-wrap:anywhere]">
                 {e.url ? <a className="link" href={e.url} rel="nofollow noopener" target="_blank">{e.title}</a> : e.title}
               </p>
-              {e.body ? <p className="mt-1 max-w-[62ch] font-serif text-[1.0625rem] whitespace-pre-line [overflow-wrap:anywhere]"><Linked text={e.body} /></p> : null}
+              {e.body ? <p className="mt-1 max-w-[62ch] text-[1.0625rem] whitespace-pre-line [overflow-wrap:anywhere]"><Linked text={e.body} /></p> : null}
               <div className="hint mt-1 flex flex-wrap items-center gap-x-3">
                 {e.author ? <MemberLink {...e.author} /> : null}<span>{formatDay(e.created_at)}</span>
                 {state?.can_work ? (
-                  <Editor label={`Edit "${e.title}"`}>
+                  <Editor label={`Edit "${e.title}"`} title={`Edit ${kind}`}>
                     <ActionForm action={updateEntry.bind(null, work.id, e.id)} className="grid gap-3">
                       <EntryFields kind={kind} value={e} />
-                      <button className="btn btn-small justify-self-start">Save changes</button>
+                      <Button variant="outline" size="sm" className="justify-self-start">Save changes</Button>
                     </ActionForm>
-                    <Delete action={removeEntry.bind(null, work.id, e.id)} confirm={`Remove "${e.title}"?`} label={`Remove "${e.title}"`}>Remove</Delete>
+                    <Delete action={removeEntry.bind(null, work.id, e.id)} confirm={`Remove "${e.title}"?`} label={`Remove "${e.title}"`} verb="Remove">Remove</Delete>
                   </Editor>
                 ) : null}
               </div>
@@ -251,9 +268,9 @@ export async function Entries({ work, kind, empty }: { work: Work; kind: Kind; e
         </ul>
       ) : <Empty>{empty}</Empty>}
       {state?.can_work ? (
-        <ActionForm action={addEntry.bind(null, work.id, kind)} reset className="mt-5 grid gap-3">
+        <ActionForm action={addEntry.bind(null, work.id, kind)} reset className="panel mt-5 grid gap-4 p-5">
           <EntryFields kind={kind} />
-          <button className="btn justify-self-start">{labels[kind].add}</button>
+          <Button variant="outline" className="justify-self-start">{labels[kind].add}</Button>
         </ActionForm>
       ) : null}
     </>
@@ -266,20 +283,20 @@ export async function ProjectFiles({ work }: { work: Work }) {
   return (
     <>
       {work.attachments.length ? (
-        <ul className="border-t">
+        <ul className="rows">
           {work.attachments.map((f) => (
-            <li key={f.id} className="flex flex-wrap items-baseline justify-between gap-x-4 border-b py-2.5">
+            <li key={f.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
               <a className="link min-w-0 [overflow-wrap:anywhere]" href={`/files/${f.id}`}>{f.filename}</a>
               <span className="hint flex items-baseline gap-3">
                 {fileSize(f.size)}
                 {state?.can_work ? (
-                  <Delete action={removeFile.bind(null, work.id, f.id)} confirm={`Remove ${f.filename}?`} label={`Remove ${f.filename}`}>Remove</Delete>
+                  <Delete action={removeFile.bind(null, work.id, f.id)} confirm={`Remove ${f.filename}?`} label={`Remove ${f.filename}`} verb="Remove">Remove</Delete>
                 ) : null}
               </span>
             </li>
           ))}
         </ul>
-      ) : <p>No files yet.</p>}
+      ) : <Empty>No files yet.</Empty>}
       {state?.can_work ? <UploadForm id={work.id} /> : null}
     </>
   );

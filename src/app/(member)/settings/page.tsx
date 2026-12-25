@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Button } from "@/components/ui/button";
 import { ActionForm } from "@/components/ui/action-form";
-import { LeafSkeleton, PageTitle, Section } from "@/components/ui/pieces";
+import { Main, PageTitle, FormSkeleton, Section } from "@/components/ui/pieces";
+import { Weave } from "@/components/weave";
 import { accountTypes, personalFields, profileLinks } from "@/config/site";
 import { memberDb } from "@/lib/supabase/server";
 import { requireViewer } from "@/modules/auth/viewer";
@@ -12,10 +14,10 @@ export const metadata: Metadata = { title: "Edit profile" };
 
 export default function Settings() {
   return (
-    <main id="main" className="wrap max-w-3xl! py-8 md:py-12">
+    <Main side={<Weave seed="profile" type="resource" cell={9} className="h-full" />}>
       <PageTitle>Edit profile</PageTitle>
-      <Suspense fallback={<LeafSkeleton />}><Form /></Suspense>
-    </main>
+      <Suspense fallback={<FormSkeleton />}><Form /></Suspense>
+    </Main>
   );
 }
 
@@ -61,17 +63,17 @@ async function Form() {
           </div>
           <p className="hint mt-2">Your name, handle and account type are always visible. Anything switched off here is visible to you only.</p>
         </fieldset>
-        <div><button className="btn btn-solid">Save profile</button></div>
+        <div><Button>Save profile</Button></div>
       </ActionForm>
 
       <Section title="Affiliations">
         <p className="hint mb-3">Shown as unverified. Bodh does not check them.</p>
-        <ul className="border-t">
+        <ul className="rows">
           {affiliations.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-4 border-b py-3">
+            <li key={a.id} className="flex items-center justify-between gap-4 py-3">
               <span className="min-w-0 [overflow-wrap:anywhere]">{a.organisation}{a.role ? `, ${a.role}` : ""}</span>
               <ActionForm action={removeAffiliation.bind(null, a.id, profile.handle)} className="flex flex-wrap items-center justify-end gap-3">
-                <button className="btn btn-quiet btn-small" aria-label={`Remove ${a.organisation}`}>Remove</button>
+                <Button variant="outline" size="sm" aria-label={`Remove ${a.organisation}`}>Remove</Button>
               </ActionForm>
             </li>
           ))}
@@ -80,7 +82,7 @@ async function Form() {
           <input type="hidden" name="handle" value={profile.handle} />
           <label><span className="label">Organisation</span><input className="input" name="organisation" maxLength={160} required /></label>
           <label><span className="label">Role</span><input className="input" name="role" maxLength={120} /></label>
-          <button className="btn">Add</button>
+          <Button variant="outline">Add</Button>
         </ActionForm>
       </Section>
     </>

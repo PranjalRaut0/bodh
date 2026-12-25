@@ -1,8 +1,10 @@
+import { AtSign, EyeOff, FolderKanban, ListChecks, MessageSquare, Rss, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Empty, LeafSkeleton, PageTitle, Tabs } from "@/components/ui/pieces";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Empty, Main, PageTitle, RowsSkeleton, Tabs } from "@/components/ui/pieces";
 import { roles, type Role } from "@/config/site";
 import { formatTime, href, plural } from "@/lib/format";
 import { memberDb } from "@/lib/supabase/server";
@@ -19,16 +21,16 @@ type Props = PageProps<"/notifications/[[...tab]]">;
 
 export default function Notifications(props: Props) {
   return (
-    <main id="main" className="wrap max-w-3xl! py-8 md:py-12">
+    <Main>
       <PageTitle aside={<Suspense fallback={null}><MarkAll /></Suspense>}>Notifications</PageTitle>
-      <Suspense fallback={<LeafSkeleton />}><Tab {...props} /></Suspense>
-    </main>
+      <Suspense fallback={<RowsSkeleton />}><Tab {...props} /></Suspense>
+    </Main>
   );
 }
 
 async function MarkAll() {
   return (await requireViewer()).unread
-    ? <form action={markAllRead}><button className="btn btn-quiet btn-small">Mark all as read</button></form> : null;
+    ? <form action={markAllRead}><Button variant="outline" size="sm">Mark all as read</Button></form> : null;
 }
 
 /** The tabs show at once; what is under them streams in. */
@@ -41,7 +43,7 @@ async function Tab({ params, searchParams }: Props) {
       {tab === "mentions" ? null : (
         <div className="mt-6 empty:hidden"><Suspense fallback={null}><Invitations /></Suspense></div>
       )}
-      <Suspense fallback={<LeafSkeleton />}><List tab={tab} searchParams={searchParams} /></Suspense>
+      <Suspense fallback={<RowsSkeleton />}><List tab={tab} searchParams={searchParams} /></Suspense>
     </>
   );
 }
@@ -74,6 +76,18 @@ function describe(n: Row): { text: string; to: string; next?: string } {
   }
 }
 
+const icon = (kind: string) => {
+  switch (kind) {
+    case "comment": case "reply": return <MessageSquare />;
+    case "mention": return <AtSign />;
+    case "task": return <ListChecks />;
+    case "topic": case "followed_member": return <Rss />;
+    case "hidden": return <EyeOff />;
+    case "promoted": return <FolderKanban />;
+    default: return <UsersRound />;
+  }
+};
+
 const empty = {
   all: "Nothing yet. Comments, invitations and followed topics appear here.",
   invitations: "No invitations or join requests.",
@@ -87,17 +101,17 @@ async function List({ tab, searchParams }: { tab: string; searchParams: Props["s
   if (!data.length) return <div className="mt-6"><Empty>{empty[tab as keyof typeof empty]}</Empty></div>;
   return (
     <>
-      <ul className="mt-2">
+      <ul className="rows mt-5">
         {data.map((n) => {
           const { text, to, next } = describe(n);
           const unread = !n.read_at;
           return (
-            <li key={n.id} className="border-b">
-              <NotificationLink notification={n.id} unread={unread} href={to} prefetch={false} className="flex gap-3 py-4 no-underline hover:bg-paper">
-                <span aria-hidden="true" className={`mt-2 size-2 shrink-0 rounded-full ${unread ? "bg-maroon" : ""}`} />
+            <li key={n.id} className="">
+              <NotificationLink notification={n.id} unread={unread} href={to} prefetch={false} className={`flex gap-4 px-4 py-4 no-underline transition-colors duration-150 hover:bg-card ${unread ? "bg-card" : ""}`}>
+                <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center [&_svg]:size-5 ${unread ? "bg-rani text-white" : "bg-muted text-muted-foreground"}`}>{icon(n.kind)}</span>
                 <span className="min-w-0">
                   <span className={`[overflow-wrap:anywhere] ${unread ? "font-semibold" : ""}`}>{text}{unread ? <span className="sr-only"> (unread)</span> : null}</span>
-                  {unread && next ? <span className="block text-olive">{next}</span> : null}
+                  {unread && next ? <span className="block font-semibold text-rani">{next}</span> : null}
                   <span className="hint block">{formatTime(n.created_at)}</span>
                 </span>
               </NotificationLink>
@@ -106,7 +120,7 @@ async function List({ tab, searchParams }: { tab: string; searchParams: Props["s
         })}
       </ul>
       {!older && data.length === 50 ? (
-        <p className="mt-5"><Link className="btn btn-small" href="?older=1" scroll={false}>Show older</Link></p>
+        <p className="mt-5"><Link className={buttonVariants({ variant: "outline", size: "sm" })} href="?older=1" scroll={false}>Show older</Link></p>
       ) : null}
     </>
   );
