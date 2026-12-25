@@ -1,12 +1,13 @@
 import { ActionForm } from "@/components/ui/action-form";
 import { MemberLink, Section } from "@/components/ui/pieces";
 import { roles } from "@/config/site";
+import { must } from "@/lib/supabase/must";
 import { memberDb } from "@/lib/supabase/server";
 import { answerInvitation } from "./actions";
 import { AnswerButtons } from "./membership";
 
 export async function Invitations() {
-  const { data } = await (await memberDb()).rpc("my_invitations");
+  const data = must(await (await memberDb()).rpc("my_invitations"));
   if (!data?.length) return null;
   return (
     <Section title="Invitations">

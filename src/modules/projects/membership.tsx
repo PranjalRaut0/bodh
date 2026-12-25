@@ -2,11 +2,14 @@ import Link from "next/link";
 import { ActionForm } from "@/components/ui/action-form";
 import { MemberLink, Section } from "@/components/ui/pieces";
 import { roles } from "@/config/site";
+import { must } from "@/lib/supabase/must";
 import { memberDb } from "@/lib/supabase/server";
 import { getViewer } from "@/modules/auth/viewer";
 import { getViewerState, type Work } from "@/modules/contributions/queries";
 import { MemberPicker } from "@/modules/members/member-picker";
-import { answerRequest, askToJoin, invite, removeMember, revokeInvitation, setMemberFlags, setRole, withdrawRequest } from "./actions";
+import {
+  answerInvitation, answerRequest, askToJoin, invite, removeMember, revokeInvitation, setMemberFlags, setRole, withdrawRequest,
+} from "./actions";
 
 export function AnswerButtons({ yes, no }: { yes: string; no: string }) {
   return (
@@ -28,12 +31,25 @@ export async function AskToJoin({ work }: { work: Work }) {
   }
   const state = await getViewerState(work.id);
   if (!state || state.is_collaborator || state.is_creator || !work.published_at) return null;
+  const invitations = must(await (await memberDb()).rpc("my_invitations"));
+  const invitation = invitations?.find((i) => i.contribution_id === work.id);
+  if (invitation) {
+    return (
+      <ActionForm action={answerInvitation.bind(null, invitation.id)} className="flex w-full flex-wrap items-center gap-2 border bg-paper p-4 [&>p]:w-full">
+        <span className="mr-2">
+          <MemberLink handle={invitation.inviter_handle} name={invitation.inviter_name} /> invited you
+          {work.type === "project" ? ` as ${roles[invitation.role].toLowerCase()}` : " to collaborate"}
+        </span>
+        <AnswerButtons yes="Accept" no="Decline" />
+      </ActionForm>
+    );
+  }
   if (state.requested) {
     return (
-      <form action={withdrawRequest.bind(null, work.id)} className="flex flex-wrap items-center gap-3">
+      <ActionForm action={withdrawRequest.bind(null, work.id)} className="flex flex-wrap items-center gap-3">
         <span className="font-[550] text-olive">Request sent</span>
         <button className="btn btn-quiet">Withdraw</button>
-      </form>
+      </ActionForm>
     );
   }
   return (
@@ -55,17 +71,20 @@ export async function ManageMembers({ work }: { work: Work }) {
   const state = await getViewerState(work.id);
   if (!state?.can_manage) return null;
   const db = await memberDb();
-  const [requests, invitations] = await Promise.all([
+  const [requestRows, invitationRows] = await Promise.all([
     db.from("join_requests").select("id, message, member:profiles(handle, name)").eq("contribution_id", work.id).eq("status", "pending").order("created_at"),
     db.from("invitations").select("id, role, member:profiles!invitations_member_id_fkey(handle, name)").eq("contribution_id", work.id).eq("status", "pending").order("created_at"),
   ]);
+  const requests = must(requestRows) ?? [];
+  const invitations = must(invitationRows) ?? [];
   const project = work.type === "project";
+  const shared = work.published_at && !work.hidden_at && work.visibility !== "private";
   return (
     <>
-      {requests.data?.length ? (
+      {requests.length ? (
         <Section title="Join requests" id="requests">
           <ul className="border-t">
-            {requests.data.map((r) => (
+            {requests.map((r) => (
               <li key={r.id} className="border-b py-3">
                 <MemberLink {...r.member} />
                 {r.message ? <p className="mt-1 [overflow-wrap:anywhere]">{r.message}</p> : null}
@@ -79,22 +98,23 @@ export async function ManageMembers({ work }: { work: Work }) {
         </Section>
       ) : null}
       <Section title="Invitations">
-        {invitations.data?.length ? (
+        {invitations.length ? (
           <ul className="mb-3 border-t">
-            {invitations.data.map((i) => (
+            {invitations.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 border-b py-2">
                 <span><MemberLink {...i.member} /> <span className="hint">{project ? roles[i.role] : "waiting"}</span></span>
-                <form action={revokeInvitation.bind(null, i.id)}>
+                <ActionForm action={revokeInvitation.bind(null, i.id)}>
                   <button className="btn btn-quiet btn-small" aria-label={`Withdraw invitation to ${i.member.name}`}>Withdraw</button>
-                </form>
+                </ActionForm>
               </li>
             ))}
           </ul>
         ) : null}
-        <ActionForm key={invitations.data?.length} action={invite.bind(null, work.id)} className="grid gap-3">
+        <ActionForm key={invitations.length} action={invite.bind(null, work.id)} className="grid gap-3">
           <MemberPicker withRoles={project} label="Invite someone" />
           <button className="btn btn-small justify-self-start">Send invitation</button>
         </ActionForm>
+        {shared ? null : <p className="hint mt-2">Invitations reach people once this is shared.</p>}
       </Section>
     </>
   );
@@ -115,22 +135,24 @@ export async function Team({ work }: { work: Work }) {
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <MemberLink {...m.member} /><span className="hint">{m.label}</span>
           </div>
-          {state?.can_manage && m.role ? (
-            <details>
-              <summary className="link-quiet inline-block py-1 text-[0.9375rem]" aria-label={`Change role of ${m.member.name}`}>Change</summary>
-              <ActionForm action={setRole.bind(null, work.id, m.member_id)} className="mt-1 flex flex-wrap items-center gap-2">
-                <select name="role" className="input w-auto!" defaultValue={m.role} aria-label={`Role of ${m.member.name}`}><RoleOptions lead /></select>
-                <button className="btn btn-small">Set role</button>
+          <div className="flex flex-wrap items-start gap-x-5">
+            {state?.can_manage && m.role ? (
+              <details className="open:w-full">
+                <summary className="link-quiet inline-block py-1 text-[0.9375rem]" aria-label={`Change role of ${m.member.name}`}>Change</summary>
+                <ActionForm action={setRole.bind(null, work.id, m.member_id)} className="mt-1 flex flex-wrap items-center gap-2">
+                  <select name="role" className="input w-auto!" defaultValue={m.role} aria-label={`Role of ${m.member.name}`}><RoleOptions lead /></select>
+                  <button className="btn btn-small">Set role</button>
+                </ActionForm>
+              </details>
+            ) : null}
+            {(state?.can_manage || viewer?.id === m.member_id) && !(work.type !== "project" && m.member_id === work.creator_id) ? (
+              <ActionForm action={removeMember.bind(null, work.id, m.member_id)}
+                confirm={viewer?.id === m.member_id ? "Leave this work? You will lose access to anything that is not public." : `Remove ${m.member.name}? Recorded authorship and credit stay.`}>
+                {viewer?.id === m.member_id ? <input type="hidden" name="leaving" value={work.type} /> : null}
+                <button className="link-quiet py-1 text-[0.9375rem]">{viewer?.id === m.member_id ? "Leave" : "Remove"}</button>
               </ActionForm>
-            </details>
-          ) : null}
-          {(state?.can_manage || viewer?.id === m.member_id) && !(work.type !== "project" && m.member_id === work.creator_id) ? (
-            <ActionForm action={removeMember.bind(null, work.id, m.member_id)}
-              confirm={viewer?.id === m.member_id ? "Leave this work? You will lose access to anything that is not public." : `Remove ${m.member.name}? Recorded authorship and credit stay.`}>
-              {viewer?.id === m.member_id ? <input type="hidden" name="leaving" value="1" /> : null}
-              <button className="link-quiet py-1 text-[0.9375rem]">{viewer?.id === m.member_id ? "Leave" : "Remove"}</button>
-            </ActionForm>
-          ) : null}
+            ) : null}
+          </div>
         </li>
       ))}
     </ul>
@@ -141,9 +163,13 @@ export async function Team({ work }: { work: Work }) {
 export async function ContributionRecord({ work }: { work: Work }) {
   const [state, viewer] = await Promise.all([getViewerState(work.id), getViewer()]);
   const recorded = work.members.filter((m) => m.is_author || m.credit);
-  const editable = state?.can_manage ? work.members : work.members.filter((m) => m.member_id === viewer?.id);
+  // People who have left keep what was recorded, but no longer get a form to change it.
+  const onTeam = work.type === "project"
+    ? work.team.some((m) => m.member_id === viewer?.id)
+    : work.members.some((m) => m.member_id === viewer?.id && m.has_access);
+  const editable = state?.can_manage ? work.members : onTeam ? work.members.filter((m) => m.member_id === viewer?.id) : [];
   return (
-    <Section title="Contribution record">
+    <Section title="Contribution record" id="record">
       {recorded.length ? (
         <ul className="border-t">
           {recorded.map((m) => (

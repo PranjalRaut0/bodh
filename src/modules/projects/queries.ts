@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { cache } from "react";
+import { must } from "@/lib/supabase/must";
 import { memberDb, publicDb, type Db } from "@/lib/supabase/server";
 import { getViewer } from "@/modules/auth/viewer";
 import type { Work } from "@/modules/contributions/queries";
@@ -12,7 +13,7 @@ async function load(db: Db, id: string) {
     db.from("project_entries").select("id, kind, title, body, url, created_at, author:profiles!project_entries_created_by_fkey(handle, name)")
       .eq("project_id", id).order("created_at", { ascending: false }),
   ]);
-  return { tasks: tasks.data ?? [], milestones: milestones.data ?? [], entries: entries.data ?? [] };
+  return { tasks: must(tasks) ?? [], milestones: must(milestones) ?? [], entries: must(entries) ?? [] };
 }
 
 async function loadPublic(id: string) {

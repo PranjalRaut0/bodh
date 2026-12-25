@@ -2,18 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { LeafSkeleton, MemberLink, Section, Tabs, VisibilityMark } from "@/components/ui/pieces";
+import { Empty, LeafSkeleton, MemberLink, Section, Tabs, VisibilityMark } from "@/components/ui/pieces";
 import { Toggle } from "@/components/ui/toggle";
 import { statuses } from "@/config/site";
 import { uuid } from "@/lib/forms";
 import { formatDay } from "@/lib/format";
 import { Discussion } from "@/modules/comments/discussion";
 import { setSaved } from "@/modules/contributions/actions";
-import { Activity, Files, Linked, ShareForm, Topics, Versions } from "@/modules/contributions/parts";
+import { Activity, Linked, ShareForm, Topics, Versions } from "@/modules/contributions/parts";
 import { getViewerState, getWork, type Work } from "@/modules/contributions/queries";
 import { ReportButton } from "@/modules/moderation/report-button";
 import { AskToJoin, ContributionRecord, ManageMembers, Team } from "@/modules/projects/membership";
-import { Entries, Milestones, TaskBoard } from "@/modules/projects/workspace";
+import { Alongside, Entries, Milestones, ProjectFiles, TaskBoard } from "@/modules/projects/workspace";
 
 const tabs = {
   overview: "Overview", tasks: "Tasks", documents: "Documents", references: "References",
@@ -73,23 +73,31 @@ function Panel({ tab, work }: { tab: string; work: Work }) {
     case "tasks": return (
       <>
         <Suspense fallback={<LeafSkeleton />}><TaskBoard work={work} /></Suspense>
+        <div className="mt-10"><Suspense fallback={null}><Alongside work={work} /></Suspense></div>
         <div className="mt-10 max-w-3xl"><Suspense fallback={null}><ContributionRecord work={work} /></Suspense></div>
       </>
     );
     case "documents": return (
       <div className="max-w-3xl">
-        {work.attachments.length ? <Section title="Files"><Files work={work} /></Section> : null}
+        <Section title="Files"><Suspense fallback={<LeafSkeleton rows={1} />}><ProjectFiles work={work} /></Suspense></Section>
         <Section title="Linked documents">
-          <Suspense fallback={<LeafSkeleton rows={2} />}><Entries work={work} kind="document" empty="No documents yet. Link a draft from Docs, Overleaf or GitHub, or attach files from Edit project." /></Suspense>
+          <Suspense fallback={<LeafSkeleton rows={2} />}><Entries work={work} kind="document" empty="No documents yet. Link a draft from Docs, Overleaf or GitHub." /></Suspense>
         </Section>
       </div>
     );
     case "references": return <div className="max-w-3xl"><Suspense fallback={<LeafSkeleton rows={2} />}><Entries work={work} kind="reference" empty="No references yet." /></Suspense></div>;
-    case "results": return <div className="max-w-3xl"><Suspense fallback={<LeafSkeleton rows={2} />}><Entries work={work} kind="result" empty="No results yet. Early and negative ones count." /></Suspense></div>;
+    case "results": return (
+      <div className="max-w-3xl">
+        <Suspense fallback={<LeafSkeleton rows={2} />}><Entries work={work} kind="result" empty="No results yet. Early and negative ones count." /></Suspense>
+        <p className="hint mt-6">Data files and figures go under <Link className="link" href={`/projects/${work.id}/documents`}>Documents</Link>.</p>
+      </div>
+    );
     case "discussion": return <div className="-mt-10 max-w-3xl"><Discussion work={work} /></div>;
     case "activity": return (
       <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_18rem]">
-        <Section title="Activity"><Activity work={work} limit={30} /></Section>
+        <Section title="Activity">
+          {work.activity.length ? <Activity work={work} limit={30} /> : <Empty>Activity is recorded as the team works.</Empty>}
+        </Section>
         <Section title="Version history"><Versions work={work} /></Section>
       </div>
     );
@@ -110,7 +118,12 @@ function Panel({ tab, work }: { tab: string; work: Work }) {
         <Section title="Milestones"><Suspense fallback={null}><Milestones work={work} /></Suspense></Section>
       </div>
       <aside className="min-w-0">
-        <Section title="Team"><Suspense fallback={null}><Team work={work} /></Suspense></Section>
+        <Section title="Team">
+          <Suspense fallback={null}><Team work={work} /></Suspense>
+          <p className="hint mt-2">
+            The owner is not automatically an author. <Link className="link" href={`/projects/${work.id}/tasks#record`}>See the contribution record</Link>
+          </p>
+        </Section>
         <Suspense fallback={null}><ManageMembers work={work} /></Suspense>
         {origin ? <Section title="Grown from"><Link className="link" href={`/c/${origin.id}`}>{origin.title}</Link></Section> : null}
         <Section title="Fields and tags"><Topics work={work} /></Section>
