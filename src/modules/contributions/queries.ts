@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { cache } from "react";
 import type { Reaction, Role } from "@/config/site";
+import { must } from "@/lib/supabase/must";
 import { memberDb, publicDb, type Db } from "@/lib/supabase/server";
 import { getViewer } from "@/modules/auth/viewer";
 
@@ -61,8 +62,7 @@ export type ViewerState = {
 /** What the signed-in member can do here; null for visitors and for work they cannot open. */
 export const getViewerState = cache(async (id: string) => {
   if (!(await getViewer())) return null;
-  const { data } = await (await memberDb()).rpc("viewer_state", { p_id: id });
-  return data as ViewerState | null;
+  return must(await (await memberDb()).rpc("viewer_state", { p_id: id })) as ViewerState | null;
 });
 
 /** Shared public copy first; only work that is not public is read as the member, uncached. */
@@ -82,7 +82,7 @@ export async function getRecentPublicIds() {
   "use cache";
   cacheLife("public");
   cacheTag("feed");
-  const { data } = await publicDb().from("contributions").select("id").neq("type", "project")
-    .order("published_at", { ascending: false }).limit(20);
-  return (data ?? []).map((c) => c.id);
+  const rows = must(await publicDb().from("contributions").select("id").neq("type", "project")
+    .order("published_at", { ascending: false }).limit(20));
+  return (rows ?? []).map((c) => c.id);
 }

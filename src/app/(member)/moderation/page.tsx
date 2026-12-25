@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Empty, LeafSkeleton, MemberLink, PageTitle } from "@/components/ui/pieces";
 import { reportReasons } from "@/config/site";
 import { formatTime } from "@/lib/format";
+import { must } from "@/lib/supabase/must";
 import { memberDb } from "@/lib/supabase/server";
 import { requireViewer } from "@/modules/auth/viewer";
 import { moderate } from "@/modules/moderation/actions";
@@ -23,7 +24,7 @@ export default function Moderation({ searchParams }: PageProps<"/moderation">) {
 async function Queue({ searchParams }: Pick<PageProps<"/moderation">, "searchParams">) {
   const closed = (await searchParams).show === "closed";
   if (!(await requireViewer()).is_moderator) notFound();
-  const { data } = await (await memberDb()).rpc("moderation_queue", { p_status: closed ? "closed" : "open" });
+  const data = must(await (await memberDb()).rpc("moderation_queue", { p_status: closed ? "closed" : "open" }));
   return (
     <>
       <nav aria-label="Reports" className="tabs">

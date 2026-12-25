@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/ui/action-form";
 import { Empty, Leaf, LeafList, LeafSkeleton, PageTitle, Tabs, VisibilityMark } from "@/components/ui/pieces";
 import { formatDay } from "@/lib/format";
+import { must } from "@/lib/supabase/must";
 import { memberDb } from "@/lib/supabase/server";
 import { requireViewer } from "@/modules/auth/viewer";
 import { ShareForm } from "@/modules/contributions/parts";
@@ -43,7 +44,7 @@ async function Work({ tab }: { tab: string }) {
   if (tab === "ideas") query = query.eq("type", "idea");
   if (tab === "drafts") query = query.is("published_at", null);
   if (tab === "published") query = query.not("published_at", "is", null);
-  const { data } = await query.order("updated_at", { ascending: false }).limit(100);
+  const data = must(await query.order("updated_at", { ascending: false }).limit(100));
   if (!data?.length) {
     return tab === "published" ? <Empty>Nothing published yet. Drafts are fine for as long as you need.</Empty>
       : <Empty action={<Link href="/create/idea" className="btn btn-solid">Write an idea</Link>}>{tab === "drafts" ? "No drafts." : "No ideas yet. One line is enough to start."}</Empty>;
@@ -65,9 +66,9 @@ async function Work({ tab }: { tab: string }) {
 
 async function Reading() {
   const viewer = await requireViewer();
-  const { data } = await (await memberDb()).from("saves")
+  const data = must(await (await memberDb()).from("saves")
     .select("contribution:contributions!inner(id, type, title, question, body, fields, published_at, creator:profiles!contributions_creator_id_fkey(handle, name))")
-    .eq("member_id", viewer.id).order("created_at", { ascending: false }).limit(100);
+    .eq("member_id", viewer.id).order("created_at", { ascending: false }).limit(100));
   return data?.length ? (
     <LeafList>{data.map(({ contribution: c }) => <Leaf key={c.id} item={{ ...c, excerpt: (c.question || c.body).slice(0, 200), author: c.creator }} />)}</LeafList>
   ) : <Empty action={<Link href="/explore" className="btn">Explore</Link>}>Anything you save while reading appears here.</Empty>;
@@ -75,8 +76,8 @@ async function Reading() {
 
 async function Notes({ kind }: { kind: "note" | "reference" }) {
   const viewer = await requireViewer();
-  const { data } = await (await memberDb()).from("notes").select("id, title, body, url, updated_at")
-    .eq("owner_id", viewer.id).eq("kind", kind).order("updated_at", { ascending: false }).limit(200);
+  const data = must(await (await memberDb()).from("notes").select("id, title, body, url, updated_at")
+    .eq("owner_id", viewer.id).eq("kind", kind).order("updated_at", { ascending: false }).limit(200));
   const inputs = (n?: { title: string; body: string; url: string }) => (
     <>
       <div className="grid gap-3 md:grid-cols-2">

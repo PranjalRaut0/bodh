@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { LeafSkeleton } from "@/components/ui/pieces";
 import { uuid } from "@/lib/forms";
 import { formatDay } from "@/lib/format";
+import { must } from "@/lib/supabase/must";
 import { memberDb } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Earlier version", robots: { index: false } };
@@ -20,8 +21,8 @@ export default function Page(props: PageProps<"/c/[id]/versions/[version]">) {
 async function Version({ params }: PageProps<"/c/[id]/versions/[version]">) {
   const { id, version } = await params;
   if (!uuid.test(id) || !/^\d{1,6}$/.test(version)) notFound();
-  const { data } = await (await memberDb()).from("contribution_versions").select("title, body, question, details, created_at")
-    .eq("contribution_id", id).eq("version", Number(version)).maybeSingle();
+  const data = must(await (await memberDb()).from("contribution_versions").select("title, body, question, details, created_at")
+    .eq("contribution_id", id).eq("version", Number(version)).maybeSingle());
   if (!data) notFound();
   const details = data.details as Record<string, string>;
   return (
