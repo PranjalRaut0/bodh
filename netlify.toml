@@ -1,0 +1,8 @@
+# Netlify picks up its Next.js adapter on its own. Set the two NEXT_PUBLIC_SUPABASE_*
+# variables from .env.example in the site settings; the build reads public pages.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
