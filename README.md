@@ -117,12 +117,6 @@ Not yet tried. The expected steps:
 2. In Supabase Auth, set the site URL and choose your email confirmation settings.
 3. Connect the repository to Netlify and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The build reads public pages, so the Supabase project must be reachable.
 
-## Before real users
-
-- No security review or browser tests of the main flows have been done.
-- There is no backup and restore routine.
-- Password reset, comment editing and task reordering are not built.
-
 ## Credits
 
 Some effects are adapted from [React Bits](https://reactbits.dev) (MIT with Commons Clause). Components from [shadcn/ui](https://ui.shadcn.com) are MIT licensed.
